@@ -374,27 +374,25 @@ class CheckListMenu extends Component {
         if (totalCheckPoint > 0) {
           const filledData = checkPoints.filter(checkPoint => {
             const score = checkPoint.Score;
-            const hasScore =
-              score !== null &&
-              score !== undefined &&
-              score.toString() !== '-1' &&
-              score.toString() !== '-2';
+            if (score === null || score === undefined) {
+              return false;
+            }
 
-            const hasSelection =
-              checkPoint.RadioValue === 9 ||
-              checkPoint.RadioValue === 10 ||
-              checkPoint.RadioValue === 11 ||
-              checkPoint.RadioValue === 12 ||
-              checkPoint.RadioValue === 13 ||
-              checkPoint.RadioValue === 14 ||
-              checkPoint.RadioValue === 15 ||
-              checkPoint.Status === 0 ||
-              checkPoint.Status === 1 ||
-              checkPoint.Status === 2 ||
-              checkPoint.Status === 3 ||
-              checkPoint.Status === 4;
-
-            return hasScore || hasSelection;
+            const normalizedScore = String(score).trim().toUpperCase();
+            const normalizedScoreText = String(checkPoint.Scoretext ?? '').trim().toUpperCase();
+            // N/A (-1) and the initial/unselected value (-2 or blank) do not
+            // count as answered. Scoretext/Modified distinguishes a real score
+            // from a numeric default (for example, an unselected score of 0).
+            // Keep every checkpoint in the denominator.
+            const isSelected = normalizedScoreText !== '' || checkPoint.Modified === true;
+            const isNotApplicable = normalizedScore === '-1' || normalizedScore === 'N/A' || normalizedScoreText === 'N/A';
+            return (
+              isSelected &&
+              !isNotApplicable &&
+              normalizedScore !== '' &&
+              normalizedScore !== '-2' &&
+              normalizedScoreText !== 'PLEASE SELECT'
+            );
           });
 
           console.log("showStatus:filledData", filledData);

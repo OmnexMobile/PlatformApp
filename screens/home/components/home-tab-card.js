@@ -531,7 +531,7 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                 console.log('checkinguserSiteselection', value);
 
                 // console.log('current userdata--->', value)
-                getAuditStatusDetails(value);
+                // Stats are fetched after user data is stored, avoiding duplicate requests.
                 // getAuditProStats(value);
                 if (value !== null) {
                     // console.log('current token2 Auditpro--->', value?.accessToken)
@@ -625,6 +625,15 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
             console.log('getAuditStatusDetails skipped: missing AuditPro URL');
             return;
         }
+        if (!value?.accessToken || !value?.userId || !value?.siteId) {
+            console.log('getAuditStatusDetails skipped: missing auth/site info');
+            return;
+        }
+
+        setAuditStats(null);
+        setAssessmentStats(null);
+        setRoutineStats(null);
+
         supplierAuth.getStat(
             value?.accessToken,
             value?.userId,
@@ -645,11 +654,6 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                 }
             },
         );
-        if (!value?.accessToken || !value?.userId || !value?.siteId) {
-            console.log('getAuditStatusDetails skipped: missing auth/site info');
-            return;
-        }
-
         supplierAuth.getStat(
             value?.accessToken,
             value?.userId,
@@ -695,7 +699,7 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
         if (!isFocused) return;
         if (!currentUserData?.accessToken) return;
         getAuditStatusDetails(currentUserData);
-    }, [isFocused, currentUserData?.accessToken, currentUserData?.userId, currentUserData?.siteId]);
+    }, [isFocused, currentUserData?.accessToken, currentUserData?.userId, currentUserData?.siteId, globalDeviceDetails?.deviceDetails?.AuditProURL]);
 
     const getAuditProStats = async value => {
         if (!value?.accessToken) return;
@@ -1068,7 +1072,7 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                     </View>
 
                     {cardItem?.status === undefined || cardItem?.status === null ? (
-                        <ActivityIndicator size="small" color={theme.accent} style={styles.metricLoader} />
+                        <ActivityIndicator size="large" color={theme.accent} style={styles.metricLoader} />
                     ) : (
                         <Text numberOfLines={1} style={[styles.metricValue, { color: theme.accent }]}>
                             {cardItem?.status}
@@ -1090,6 +1094,7 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
         if (!visibleItems.length) return null;
 
         const expanded = isSectionExpanded(sectionKey);
+        const isCountsLoading = visibleItems.some(item => item?.status === undefined || item?.status === null);
         const total = sumMetricTotal(visibleItems);
 
         return (
@@ -1106,7 +1111,11 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                         <Text numberOfLines={2} style={styles.moduleTitle}>
                             {title?.replace(/\n/g, ' ')}
                         </Text>
-                        <Text style={styles.totalBadgeText}>{getTotalBadgeLabel(title, total)}</Text>
+                        {/* {isCountsLoading ? (
+                            <ActivityIndicator size="small" color={AuditColors.primary} style={styles.sectionTotalLoader} />
+                        ) : (
+                          <></>  // <Text style={styles.totalBadgeText}>{getTotalBadgeLabel(title, total)}</Text>
+                        )} */}
                     </View>
                     <IconComponent
                         name={expanded ? 'down' : 'right'}
@@ -1129,7 +1138,11 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                                 </View>
                                 <View style={styles.allAuditsContent}>
                                     <Text style={styles.allAuditsTitle}>All Audits</Text>
-                                    <Text style={styles.allAuditsValue}>{total}</Text>
+                                    {isCountsLoading ? (
+                                        <ActivityIndicator size="large" color={AuditColors.primary} style={styles.allAuditsLoader} />
+                                    ) : (
+                                        <Text style={styles.allAuditsValue}>{total}</Text>
+                                    )}
                                     {/* <Text style={styles.allAuditsSubtitle}>Total audits</Text> */}
                                 </View>
                                 <IconComponent type={ICON_TYPE.AntDesign} name="right" size={RFPercentage(2.2)} color={AuditColors.textSecondary} />
@@ -1314,6 +1327,10 @@ const styles = StyleSheet.create({
         color: '#123C95',
         fontWeight:'bold'
     },
+    sectionTotalLoader: {
+        alignSelf: 'flex-start',
+        marginTop: 6,
+    },
     statsGrid: {
         marginTop: 20,
     },
@@ -1350,6 +1367,10 @@ const styles = StyleSheet.create({
         color: '#0875EF',
         marginTop: 10,
         textAlign: 'left',
+    },
+    allAuditsLoader: {
+        alignSelf: 'flex-start',
+        marginTop: 10,
     },
     allAuditsSubtitle: {
         ...AuditTypography.metricSubtitle,

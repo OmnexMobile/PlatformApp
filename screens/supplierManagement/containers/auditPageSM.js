@@ -545,7 +545,11 @@ class AuditPage extends Component {
     async componentWillReceiveProps(props) {
         console.log('navigationparamsauditpagewill', this.props?.route?.params);
         console.log('componentWillReceiveProps', props);
-        this.getAuditDetails();
+        // This screen stays mounted beneath CheckPointDemoSM. Redux updates from the
+        // checkpoint must not trigger another audit detail request while it is hidden.
+        if (this.props.navigation?.isFocused?.()) {
+            this.getAuditDetails();
+        }
 
         const isSubmitted = this.props?.route?.params?.isSubmitted;
 

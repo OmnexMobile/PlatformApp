@@ -5360,6 +5360,24 @@ class CheckPointDemo extends Component {
             <Icon name="x" size={20} color="red" style={{ marginTop: 10 }} />
         ) : null;
     };
+
+    getScoreDropdownValue = (checkpoint, item, placeholder) => {
+        const rawScore = checkpoint?.Score;
+        if (rawScore === '-2' || rawScore === -2 || rawScore === '' || rawScore == null) {
+            return placeholder;
+        }
+
+        const scoreText = String(checkpoint?.Scoretext ?? '').trim();
+        if (scoreText && item?.scoreTypesData?.some(option => String(option.value) === scoreText)) {
+            return scoreText;
+        }
+
+        const matchingOption = item?.scoreTypesData?.find(
+            option => String(option.id) === String(rawScore) || String(option.value) === String(rawScore),
+        );
+        return matchingOption?.value ?? scoreText ?? '';
+    };
+
     toggleDropdown = () => {
         // Toggle the boolean value
         //console.log('booleancheck', this.state.booleanNcofi);
@@ -7321,51 +7339,8 @@ class CheckPointDemo extends Component {
                                                                                             dropdownTextStyle={{
                                                                                                 numberOfLines: 2,
                                                                                             }}
-                                                                                            label={
-                                                                                                <View
-                                                                                                    style={{
-                                                                                                        flexDirection: 'row',
-                                                                                                        alignItems: 'center',
-                                                                                                        justifyContent: 'space-between',
-                                                                                                        width: '100%',
-                                                                                                    }}>
-                                                                                                    <View>
-                                                                                                        <Text
-                                                                                                            style={{
-                                                                                                                color: 'black',
-                                                                                                            }}>
-                                                                                                            {strings.Score}
-                                                                                                        </Text>
-                                                                                                    </View>
-                                                                                                    <View
-                                                                                                        style={{
-                                                                                                            marginHorizontal: 5,
-                                                                                                        }}>
-                                                                                                        <IconAwesome
-                                                                                                            name="circle"
-                                                                                                            size={12}
-                                                                                                            color={
-                                                                                                                this.state.checkPointsDetails[index]
-                                                                                                                    .IsComplete === 0 &&
-                                                                                                                this.state.checkPointsDetails[index]
-                                                                                                                    .Modified === false
-                                                                                                                    ? '#fff'
-                                                                                                                    : Colors[
-                                                                                                                          this.state
-                                                                                                                              .checkPointsDetails[
-                                                                                                                              index
-                                                                                                                          ].Score
-                                                                                                                      ]
-                                                                                                            }
-                                                                                                        />
-                                                                                                    </View>
-                                                                                                </View>
-                                                                                            }
-                                                                                            value={
-                                                                                                this.state.checkPointsDetails[index].Score === '-2'
-                                                                                                    ? 'Please Select'
-                                                                                                    : this.state.checkPointsDetails[index].Scoretext
-                                                                                            }
+                                                                                            label={strings.Score}
+                                                                                            value={this.getScoreDropdownValue(this.state.checkPointsDetails[index], item, 'Please Select')}
                                                                                             onChangeText={(value, index, data) => {
                                                                                                 console.log(value, data[index].id, 'ttvalue');
                                                                                                 this.toggleDropdown();
@@ -7520,46 +7495,7 @@ class CheckPointDemo extends Component {
                                                                                     ) : (
                                                                                         <Dropdown
                                                                                             itemPadding={7}
-                                                                                            label={
-                                                                                                <View
-                                                                                                    style={{
-                                                                                                        flexDirection: 'row',
-                                                                                                        alignItems: 'center',
-                                                                                                        justifyContent: 'space-between',
-                                                                                                        width: '100%',
-                                                                                                    }}>
-                                                                                                    <View>
-                                                                                                        <Text
-                                                                                                            style={{
-                                                                                                                color: 'black',
-                                                                                                            }}>
-                                                                                                            {strings.Score}
-                                                                                                        </Text>
-                                                                                                    </View>
-                                                                                                    <View
-                                                                                                        style={{
-                                                                                                            marginHorizontal: 5,
-                                                                                                        }}>
-                                                                                                        <IconAwesome
-                                                                                                            name="circle"
-                                                                                                            size={12}
-                                                                                                            color={
-                                                                                                                this.state.checkPointsDetails[index]
-                                                                                                                    .IsComplete === 0 &&
-                                                                                                                this.state.checkPointsDetails[index]
-                                                                                                                    .Modified === false
-                                                                                                                    ? '#fff'
-                                                                                                                    : Colors[
-                                                                                                                          this.state
-                                                                                                                              .checkPointsDetails[
-                                                                                                                              index
-                                                                                                                          ].Score
-                                                                                                                      ]
-                                                                                                            }
-                                                                                                        />
-                                                                                                    </View>
-                                                                                                </View>
-                                                                                            }
+                                                                                            label={strings.Score}
                                                                                             labelTextStyle={{ marginBottom: 10 }}
                                                                                             baseColor={'black'}
                                                                                             containerStyle={{
@@ -7585,11 +7521,7 @@ class CheckPointDemo extends Component {
                                                                                             dropdownTextStyle={{
                                                                                                 numberOfLines: 2,
                                                                                             }}
-                                                                                            value={
-                                                                                                this.state.checkPointsDetails[index].Score === '-2'
-                                                                                                    ? 'Please select'
-                                                                                                    : this.state.checkPointsDetails[index].Scoretext
-                                                                                            }
+                                                                                            value={this.getScoreDropdownValue(this.state.checkPointsDetails[index], item, 'Please select')}
                                                                                             onChangeText={(value, indexvalue, data) => {
                                                                                                 console.log(
                                                                                                     Colors[
@@ -7602,6 +7534,9 @@ class CheckPointDemo extends Component {
                                                                                                     value == 'Please select'
                                                                                                         ? 'Please select'
                                                                                                         : value;
+                                                                                                const selectedScore = item.scoreTypesData.find(
+                                                                                                    option => String(option.value) === String(text),
+                                                                                                );
                                                                                                 //console.log('Text', text);
 
                                                                                                 if (text == 'Please select') {
@@ -7710,7 +7645,8 @@ class CheckPointDemo extends Component {
                                                                                                                 }
                                                                                                             }
                                                                                                             checkPointsDetails[i].Score =
-                                                                                                                text == 'N/A' ? -1 : text;
+                                                                                                                text == 'N/A' ? -1 : selectedScore?.id ?? text;
+                                                                                                            checkPointsDetails[i].Scoretext = text;
                                                                                                             //: parseInt(text);
 
                                                                                                             if (
@@ -8005,11 +7941,7 @@ class CheckPointDemo extends Component {
                                                                             }>
                                                                             {dropdata.length > 0 ? (
                                                                                 <Dropdown
-                                                                                    label={
-                                                                                        this.state.checkPointsDetails[index].Approach.toString() == ''
-                                                                                            ? ''
-                                                                                            : strings.Choose_Approach
-                                                                                    }
+                                                                                    label={strings.Score}
                                                                                     containerStyle={{ paddingTop: 5 }}
                                                                                     itemPadding={5}
                                                                                     baseColor={dropdata.color}
@@ -8219,60 +8151,7 @@ class CheckPointDemo extends Component {
                                                                                         Immediate Action
                                                                                     </Text>
 
-                                                                                    <Dropdown
-                                                                                        label="Please Select"
-                                                                                        containerStyle={{ paddingTop: 5 }}
-                                                                                        itemPadding={5}
-                                                                                        baseColor={'transparent'}
-                                                                                        selectedItemColor="black"
-                                                                                        textColor="black"
-                                                                                        itemColor="black"
-                                                                                        fontSize={Fonts.size.medium}
-                                                                                        labelFontSize={Fonts.size.small}
-                                                                                        dropdownOffset={{ top: 10, left: 0 }}
-                                                                                        itemTextStyle={{
-                                                                                            fontFamily: 'OpenSans-Regular',
-                                                                                        }}
-                                                                                        value={
-                                                                                            this.state.checkPointsDetails[index].immediateAction ==
-                                                                                                'X' ||
-                                                                                            this.state.checkPointsDetails[index].immediateAction ==
-                                                                                                '1'
-                                                                                                ? 'X'
-                                                                                                : 'Please Select'
-                                                                                        }
-                                                                                        onChangeText={(value, index, data) => {
-                                                                                            var checkPointsDetails = this.state.checkPointsDetails;
-                                                                                            for (var i = 0; i < checkPointsDetails.length; i++) {
-                                                                                                if (
-                                                                                                    checkPointsDetails[i].ChecklistTemplateId ==
-                                                                                                    item.ChecklistTemplateId
-                                                                                                ) {
-                                                                                                    for (var j = 0; j < data.length; j++) {
-                                                                                                        if (value == data[j].value) {
-                                                                                                            console.log('Approach dropdown', value);
-                                                                                                            checkPointsDetails[i].Modified = true;
-                                                                                                            checkPointsDetails[i].immediateAction =
-                                                                                                                value;
-                                                                                                        }
-                                                                                                    }
-                                                                                                }
-                                                                                            }
-                                                                                            this.setState(
-                                                                                                {
-                                                                                                    checkPointsDetails: checkPointsDetails,
-                                                                                                    isUnsavedData: true,
-                                                                                                },
-                                                                                                () => {
-                                                                                                    console.log(
-                                                                                                        'checkPointsDetails****',
-                                                                                                        this.state.checkPointsDetails,
-                                                                                                    );
-                                                                                                },
-                                                                                            );
-                                                                                        }}
-                                                                                        data={data}
-                                                                                    />
+                                                                                   
                                                                                 </View>
                                                                             ) : (
                                                                                 <></>
