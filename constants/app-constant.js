@@ -134,6 +134,8 @@ export const APP_VARIABLES = {
     Type: 'Type',
     UsageType: 'UsageType',
     UsageID: 'UsageID',
+    SSO: 'SSO',
+    EWQIMS: 'EWQIMS',
 };
 
 export const COMPANY_DETAILS = {
@@ -203,7 +205,10 @@ export const LOCAL_STORAGE_VARIABLES = {
     globalLogin: 'globalLogin',
     globalRegister: 'globalRegister',
     IC_API_URL: 'IC_API_URL',
-    LOGIN_LOGO:'LOGIN_LOGO'
+    LOGIN_LOGO:'LOGIN_LOGO',
+    SSOAccessToken: 'SSOAccessToken',
+    LOGIN_TYPE: 'LOGIN_TYPE',
+    SSO_CONFIGS: 'SSO_CONFIGS',
 };
 
 export const POST = 'POST';
@@ -370,6 +375,10 @@ export const ROUTES = {
     INPROCESS_INSPECTION:'INPROCESS_INSPECTION',
     CONTAINMENT_ACTIONS:'CONTAINMENT_ACTIONS',
     SEARCH_INSPECTION:'SEARCH_INSPECTION',
+    NOTIFICATION_SCREEN:'NOTIFICATION_SCREEN',
+    BARCODE_LIST:'BARCODE_LIST',
+    REPORT_DOWNTIME:'REPORT_DOWNTIME',
+    FILE_UPLOAD_SCREEN:'FILE_UPLOAD_SCREEN',
 };
 
 export const TRANSLATE_ANIMATION = {

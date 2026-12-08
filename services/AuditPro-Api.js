@@ -155,6 +155,7 @@ import {
   
       console.log('tret Login formdata', formData);
       console.log('tret sURL formdata', globalURL + login);
+      console.log(email,password,deviceId,fcmToken,loginFlag,isSso,'globalLoginUser params');
       fetch(globalURL + login, {
         method: 'POST',
         headers: {

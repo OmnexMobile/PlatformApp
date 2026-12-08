@@ -14,6 +14,7 @@ import { Keyboard } from 'react-native';
 import { GLOBALSERVER_URL, ensureTrailingSlash, getGlobalUrls, setGlobalUrls, stripTrailingSlash } from 'screens/globalConstant/globalURL';
 import { deleteAllInspectionData } from 'store/database/inspectStorage';
 import { useDispatch } from 'react-redux';
+import useSsoRegistration from '../../../services/useSsoRegistration';
 
 export const REGISTER_TYPES = {
     REGISTER: 1,
@@ -71,6 +72,7 @@ export const registerDevice = async (requestURL, request, type) => {
 };
 
 const RegisterFunctional = ({}) => {
+    const { processSsoResponse, clearSsoData } = useSsoRegistration();
     const urls = getGlobalUrls();
     const defaultGlobalServerUrl = ensureTrailingSlash(urls.globalServerUrl || GLOBALSERVER_URL);
     const defaultBaseUrl = stripTrailingSlash(defaultGlobalServerUrl || '');
@@ -194,7 +196,10 @@ const RegisterFunctional = ({}) => {
             handleGlobalURL('serverUrl', targetUrl);
             localStorage.storeData(LOCAL_STORAGE_VARIABLES.GLOBAL_SERVER_URL, targetUrl);
             localStorage.storeData(LOCAL_STORAGE_VARIABLES.globalRegister, targetUrl);
+            localStorage.storeData(LOCAL_STORAGE_VARIABLES.SSO_CONFIGS, {...data?.Data?.SSOFlags, SSOActive: data?.Data?.SSOActive});
             localStorage.storeData(LOCAL_STORAGE_VARIABLES.IC_API_URL, data?.Data.ICApiURL);
+            dispatch({ type: 'SET_IS_SSO_LOGIN', isSsoLogin: data?.Data?.SSOActive });
+            await processSsoResponse(data?.Data);
             handleDeviceDetails(data?.Data);
             setGlobalUrls({
                 globalServerUrl: targetUrl,
@@ -247,8 +252,10 @@ const RegisterFunctional = ({}) => {
                 console.log('🚀 ~ file: register-functional.js:92 ~ handleUnRegister ~ data:', data?.Success);
                 if (data?.Success) {
                     await deleteAllInspectionData();
+                    await clearSsoData();
                     localStorage.removeItem(LOCAL_STORAGE_VARIABLES.GLOBAL_SERVER_URL);
                     localStorage.removeItem(LOCAL_STORAGE_VARIABLES.globalRegister);
+                    localStorage.removeItem(LOCAL_STORAGE_VARIABLES.SSO_CONFIGS);
                     await AsyncStorage.removeItem('storedserverrul');
                     handleAppSetting('serverUrl', '');
                     handleGlobalURL('serverUrl', '');

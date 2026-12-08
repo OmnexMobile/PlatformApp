@@ -1,21 +1,21 @@
 import { RadioButton } from 'components';
 import { COLORS } from 'constants/theme-constants';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Divider, HelperText, Modal } from 'react-native-paper';
-import { RFPercentage } from 'react-native-responsive-fontsize';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View, Modal } from 'react-native';
+import { Divider, HelperText, Portal } from 'react-native-paper';
 import SingleDropDown from '../SingleDropDown';
 import DynamicDropDown from '../DynamicDropDown';
 import { useSelector } from 'react-redux';
-import { Bubbles } from 'react-native-loader';
 import { showMessage } from 'react-native-flash-message';
 import { postAPI } from 'global/api-helpers';
 import ApiUrl from 'global/ApiUrl';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import moment from 'moment';
 import uuid from 'react-native-uuid';
-import { isArray } from 'underscore';
 import { addInspectionData } from 'store/database/inspectStorage';
+import Icon from 'react-native-vector-icons/AntDesign';
+import SamplingModal from './SamplingModal';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const errorObj = {
     shift: false,
@@ -23,6 +23,7 @@ const errorObj = {
     lotQty: false,
     receiptNumber: false,
     frequency: false,
+    operation: false,
 };
 
 const InputDataModal = ({
@@ -33,7 +34,12 @@ const InputDataModal = ({
     userData = {},
     handleSubmitPress = () => {},
     selectedSite = {},
+    FrequencyId = null,
+    multiOperationEnabled = false,
 }) => {
+    const insets = useSafeAreaInsets();
+    const { width } = useWindowDimensions();
+    const isTablet = width >= 768;
     const { icSettings } = useSelector(state => state.inspection);
     const [formFields, setFormFields] = useState({
         shift: null,
@@ -42,14 +48,20 @@ const InputDataModal = ({
         frequency: null,
         responsible: [],
         receiptNumber: '',
+        operation: [],
     });
     const [frqList, setFrqList] = useState([]);
+    const [operationList, setOperationList] = useState([]);
     const [resList, setResList] = useState([]);
     const [errorList, setErrorList] = useState(errorObj);
     const [showLoader, setShowLoader] = useState(true);
     const [isEditableField, setIsEditableField] = useState({
         lotNo: true,
     });
+    const [btndisabled, setBtnDisabled] = useState(false);
+    // this State is for the Sampling pages fields
+    const [showSamplingModal, setShowSamplingModal] = useState(false);
+
     useEffect(() => {
         const currentShift = getCurrentShift(shiftData);
         if (currentShift) {
@@ -72,6 +84,48 @@ const InputDataModal = ({
         });
     };
 
+    const getOperationList = async () => {
+        const payload = {
+            ProductionItemId: selectedValue?.ProductionItemId,
+            UserId: userData?.UserId,
+            SiteId: userData?.Siteid,
+            LanguageId: 1,
+            OperationIds:selectedValue?.OperationID
+        };
+        const response = await postAPI(`${ApiUrl.IC_OPERATION_LIST}`, payload);
+        console.log(response, 'getOperationList');
+        if (response?.Status == true && response?.Data?.length) {
+            let temp = [];
+            response?.Data?.forEach(item => {
+                temp.push({
+                    label: item?.OperationName,
+                    value: item?.OperationId,
+                    isChecked: false,
+                    ...item,
+                });
+            });
+            setOperationList(temp || []);
+        } else {
+            setOperationList([]);
+        }
+        return true;
+    };
+    useEffect(() => {
+        if (FrequencyId != null && frqList?.length) {
+            const selectedFreq = frqList.find(item => item.value == FrequencyId);
+            if (selectedFreq) {
+                setFormFields({ ...formFields, frequency: selectedFreq });
+                const fetchgetResponsibleList = async () => {
+                    try {
+                        await getResponsibleList(selectedFreq);
+                    } catch (error) {
+                        console.log('error', error);
+                    }
+                };
+                fetchgetResponsibleList();
+            }
+        }
+    }, [frqList]);
     const getFrequencyList = async () => {
         // let strType = selectedValue?.TypeOfInspection == '2' ? 'Aqua' : 'Custom';
         const formData = new FormData();
@@ -82,6 +136,7 @@ const InputDataModal = ({
         formData.append('SiteId', userData?.Siteid);
         const response = await postAPI(`${ApiUrl.IC_FRQ_FORM}`, formData);
         if (response.Success) {
+            console.log(response?.Data, 'response?.Data');
             if (response?.Data?.length) {
                 let temp = [];
                 response?.Data.forEach(item => {
@@ -101,6 +156,7 @@ const InputDataModal = ({
         return true;
     };
     const getResponsibleList = async freq => {
+        setBtnDisabled(true);
         const formData = new FormData();
         formData.append('strUserID', userData?.UserId);
         formData.append('strOperationID', selectedValue?.OperationID);
@@ -136,11 +192,13 @@ const InputDataModal = ({
         } else {
             setResList([]);
         }
+        setBtnDisabled(false);
         return true;
     };
     const getPageApi = async () => {
-        await getFrequencyList();
+        await getOperationList();
         // await getResponsibleList();
+        await getFrequencyList();
         setShowLoader(false);
     };
     useEffect(() => {
@@ -157,17 +215,17 @@ const InputDataModal = ({
         }
     }, [selectedValue, userData]);
     const handleInputChange = (key, value) => {
-        console.log('called');
         setFormFields(pre => ({ ...pre, [key]: value }));
     };
     const handleValidation = () => {
-        const { shift, lotNumber, lotQty, frequency, receiptNumber } = formFields;
+        const { shift, lotNumber, lotQty, frequency, receiptNumber, operation } = formFields;
         const errorobj = {
             shift: false,
             lotNumber: false,
             lotQty: false,
             frequency: false,
             receiptNumber: false,
+            operation: false,
         };
         if (shift == null) {
             errorobj.shift = true;
@@ -177,6 +235,9 @@ const InputDataModal = ({
         }
         if (lotQty == '') {
             errorobj.lotQty = true;
+        }
+        if (operation.length == 0 && multiOperationEnabled) {
+            errorobj.operation = true;
         }
         if (frequency == null && selectedValue.TypeOfInspection == 2) {
             errorobj.frequency = true;
@@ -198,6 +259,15 @@ const InputDataModal = ({
             return [];
         }
     };
+    const handlePopupNeed = data => {
+        return data.map(item => {
+            const hasActualValue = Array.isArray(item.charInfo) && item.charInfo.some(c => c.PropertyName === 'ActualValue');
+            return {
+                ...item,
+                isSamplePopup: hasActualValue,
+            };
+        });
+    };
     const handleSubmitBtnPress = async () => {
         const result = handleValidation();
         if (result) {
@@ -216,8 +286,22 @@ const InputDataModal = ({
             formData.append('ProductionItemName', selectedValue?.ProductionItem || '');
             formData.append('Description', selectedValue?.Description || '');
             formData.append('PIDHierarchy', selectedValue?.PIHierarchy || '');
-            formData.append('OperationIds', selectedValue?.OperationID || '');
-            formData.append('OperationName', selectedValue?.OperationName || '');
+
+            // formData.append('OperationIds', selectedValue?.OperationID || '');
+            // formData.append('OperationName', selectedValue?.OperationName || '');
+            let selecedOperationIds = multiOperationEnabled
+                ? formFields.operation.length > 0
+                    ? formFields.operation.map(item => item.OperationId).join(',')
+                    : ''
+                : selectedValue?.OperationID;
+            let selecedOperationNames = multiOperationEnabled
+                ? formFields.operation.length > 0
+                    ? formFields.operation.map(item => item.OperationName).join(',')
+                    : ''
+                : selectedValue?.OperationName;
+            formData.append('OperationName', selecedOperationNames);
+            formData.append('OperationIds', selecedOperationIds);
+
             formData.append('OperationHierarchy', selectedValue?.OperationHierarchy || '');
             formData.append('SupplierId', selectedValue.SupplierId || '');
             if (selectedValue.TypeOfInspection == '1') {
@@ -279,6 +363,7 @@ const InputDataModal = ({
             formData.append('PropertyName', 'ActualValue');
 
             const response = await postAPI(ApiUrl.IC_FORM_SUBMIT, formData);
+            console.log(response, 'responsebalue');
             if (response.Success) {
                 const attachments = await getAllFiles();
                 const { shift, lotNumber, lotQty, frequency, receiptNumber } = formFields;
@@ -288,15 +373,17 @@ const InputDataModal = ({
                 } else if (response.AttributeCharacteristics.length > 0) {
                     InspectionID = response.AttributeCharacteristics[0].InspectionID;
                 }
+                const updatedVar = handlePopupNeed(response.VariableCharacteristics);
+                const updatedAtt = handlePopupNeed(response.AttributeCharacteristics);
                 let inspectObj = {
                     uniqueId: uuid.v4(),
                     FormId: selectedValue?.FormId,
-                    OperationID: selectedValue?.OperationID,
+                    OperationID: selecedOperationIds,
                     intProductionItemID: selectedValue?.ProductionItemId,
                     strProductionItemName: selectedValue?.ProductionItem,
                     intShiftID: shift?.ShiftID,
                     strShiftName: shift?.ShiftName,
-                    strOperationName: selectedValue.OperationName,
+                    strOperationName: selecedOperationNames,
                     strFrequencyName: frequency?.SampleFrequency,
                     intInspectionTypeID: selectedValue?.TypeOfInspection,
                     strInspectionType: selectedValue.InspectionType,
@@ -304,8 +391,8 @@ const InputDataModal = ({
                     intInspectionID: selectedValue?.ProductionItemId,
                     receiptNumber: receiptNumber,
                     GeneralInfo: response.GeneralInfo,
-                    VariableCharacteristics: response.VariableCharacteristics,
-                    AttributeCharacteristics: response.AttributeCharacteristics,
+                    VariableCharacteristics: updatedVar,
+                    AttributeCharacteristics: updatedAtt,
                     OrderDetailsId: selectedValue?.OrderDetailsId,
                     InspectionEntryDetailsID: response?.Data || '',
                     InspectionID: InspectionID,
@@ -313,6 +400,8 @@ const InputDataModal = ({
                     attachments: attachments,
                     userId: selectedSite?.UserId,
                     siteId: selectedSite?.Siteid,
+                    backgroundColor: '#fff',
+                    downloadedDate: new Date().toISOString(),
                 };
                 await addInspectionData(selectedSite?.UserId, selectedSite?.Siteid, inspectObj.uniqueId, inspectObj);
                 showMessage({
@@ -320,10 +409,6 @@ const InputDataModal = ({
                     backgroundColor: COLORS.SUCCESS,
                     color: COLORS.white,
                     duration: 1500,
-                    statusBarHeight: 40,
-                    icon: 'success',
-                    position: 'right',
-                     style: { height: 150, alignItems: 'flex-end' },
                 });
                 handleSubmitPress(selectedValue);
                 hideModal();
@@ -333,10 +418,6 @@ const InputDataModal = ({
                     backgroundColor: COLORS.ERROR,
                     color: COLORS.white,
                     duration: 1500,
-                    statusBarHeight: 40,
-                    icon: 'warning',
-                    position: 'right',
-                     style: { height: 150, alignItems: 'flex-end' },
                 });
             }
         }
@@ -358,7 +439,11 @@ const InputDataModal = ({
                         flex: 1,
                         height: '100%',
                     }}>
-                    <Bubbles size={10} color="#12C0CF" />
+                    <View style={[styles.resultOverlay]}>
+                        <View style={[styles.loaderresultBox]}>
+                            <ActivityIndicator size="large" color="#12C0CF" />
+                        </View>
+                    </View>
                 </Modal>
             ) : (
                 <Modal
@@ -371,158 +456,221 @@ const InputDataModal = ({
                         maxHeight: 500,
                         paddingHorizontal: 20,
                         paddingTop: 20,
-                    }}>
-                    <Text style={styles.headertext}>Form Input Data</Text>
-                    <Divider />
-                    <ScrollView style={[styles.container]} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-                        <View style={[]}>
-                            <View style={[styles.inputContainer]}>
-                                <Text style={styles.inputText}>
-                                    Shift <Text style={[styles.rquired]}>*</Text>
-                                </Text>
-                                <SingleDropDown
-                                    data={shiftData}
-                                    backgroundColor={COLORS.white}
-                                    borderWidth={1}
-                                    marginTop={10}
-                                    title=""
-                                    borderRadius={4}
-                                    borderColor={COLORS.icBottomBox}
-                                    showSearch={false}
-                                    maxHeight={200}
-                                    value={formFields.shift}
-                                    onChange={val => {
-                                        handleInputChange('shift', val);
-                                    }}
-                                />
-                                {Boolean(errorList.shift) && (
-                                    <HelperText type="error" visible={errorList.shift} padding={'none'} style={styles.errorStyle}>
-                                        This field is required
-                                    </HelperText>
-                                )}
-                            </View>
-                            <View style={[styles.inputContainer]}>
-                                <Text style={styles.inputText}>
-                                    Lot Number <Text style={[styles.rquired]}>*</Text>
-                                </Text>
-                                <TextInput
-                                    value={formFields.lotNumber}
-                                    style={styles.inputBox}
-                                    onChangeText={val => {
-                                        handleInputChange('lotNumber', val);
-                                    }}
-                                    editable={isEditableField.lotNo}
-                                />
-                                {Boolean(errorList.lotNumber) && (
-                                    <HelperText type="error" visible={errorList.lotNumber} padding={'none'} style={styles.errorStyle}>
-                                        This field is required
-                                    </HelperText>
-                                )}
-                            </View>
-                            <View style={[styles.inputContainer]}>
-                                <Text style={styles.inputText}>
-                                    Lot Size <Text style={[styles.rquired]}>*</Text>
-                                </Text>
-                                <TextInput
-                                    style={styles.inputBox}
-                                    onChangeText={val => {
-                                        handleInputChange('lotQty', val);
-                                    }}
-                                    value={formFields.lotQty}
-                                    keyboardType="numeric"
-                                />
-                                {Boolean(errorList.lotQty) && (
-                                    <HelperText type="error" visible={errorList.lotQty} padding={'none'} style={styles.errorStyle}>
-                                        This field is required
-                                    </HelperText>
-                                )}
-                            </View>
-                            {Boolean(icSettings?.IsRefNo) && (
-                                <View style={[styles.inputContainer]}>
-                                    <Text style={styles.inputText}>Serial Number</Text>
-                                    <TextInput
-                                        style={[styles.inputBox, { backgroundColor: COLORS.icborder }]}
-                                        value={selectedValue?.ReferenceNo}
-                                        editable={false}
-                                    />
+                    }}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={hideModal}>
+                    <Portal.Host>
+                        <View style={[styles.resultOverlay]}>
+                            <View style={[styles.resultBox]}>
+                                <Text style={styles.headertext}>Form Input Data</Text>
+                                <Divider />
+                                <ScrollView
+                                    style={[styles.container]}
+                                    nestedScrollEnabled
+                                    showsVerticalScrollIndicator={false}
+                                    keyboardShouldPersistTaps="handled">
+                                    <View
+                                        style={{
+                                            flexDirection: isTablet ? 'row' : 'column',
+                                            flexWrap: 'wrap', // important for tablet
+                                            justifyContent: 'space-between',
+                                        }}>
+                                        {Boolean(multiOperationEnabled) && (
+                                            <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                                <Text style={styles.inputText}>
+                                                    Operation <Text style={[styles.rquired]}>*</Text>
+                                                </Text>
+                                                <DynamicDropDown
+                                                    showSelectAll={true}
+                                                    anchorPosition={'bottom'}
+                                                    isMultiSelect={true}
+                                                    list={operationList || []}
+                                                    handleSelectedList={(value, updatedList) => {
+                                                        console.log('operationvalue', value);
+                                                        setOperationList(updatedList);
+                                                        handleInputChange('operation', value);
+                                                    }}
+                                                />
+                                                {Boolean(errorList.operation) && (
+                                                    <HelperText type="error" visible={errorList.operation} padding={'none'} style={styles.errorStyle}>
+                                                        This field is required
+                                                    </HelperText>
+                                                )}
+                                            </View>
+                                        )}
+                                        <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                            <Text style={styles.inputText}>
+                                                Shift <Text style={[styles.rquired]}>*</Text>
+                                            </Text>
+                                            <SingleDropDown
+                                                data={shiftData}
+                                                backgroundColor={COLORS.white}
+                                                borderWidth={1}
+                                                marginTop={10}
+                                                title=""
+                                                borderRadius={4}
+                                                borderColor={COLORS.icBottomBox}
+                                                showSearch={false}
+                                                maxHeight={200}
+                                                value={formFields.shift}
+                                                onChange={val => {
+                                                    handleInputChange('shift', val);
+                                                }}
+                                            />
+                                            {Boolean(errorList.shift) && (
+                                                <HelperText type="error" visible={errorList.shift} padding={'none'} style={styles.errorStyle}>
+                                                    This field is required
+                                                </HelperText>
+                                            )}
+                                        </View>
+                                        <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                            <Text style={styles.inputText}>
+                                                Lot Number <Text style={[styles.rquired]}>*</Text>
+                                            </Text>
+                                            <TextInput
+                                                value={formFields.lotNumber}
+                                                style={styles.inputBox}
+                                                onChangeText={val => {
+                                                    handleInputChange('lotNumber', val);
+                                                }}
+                                                editable={isEditableField.lotNo}
+                                            />
+                                            {Boolean(errorList.lotNumber) && (
+                                                <HelperText type="error" visible={errorList.lotNumber} padding={'none'} style={styles.errorStyle}>
+                                                    This field is required
+                                                </HelperText>
+                                            )}
+                                        </View>
+                                        <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                            <Text style={styles.inputText}>
+                                                Lot Size <Text style={[styles.rquired]}>*</Text>
+                                            </Text>
+                                            <TextInput
+                                                style={styles.inputBox}
+                                                onChangeText={val => {
+                                                    handleInputChange('lotQty', val);
+                                                }}
+                                                value={formFields.lotQty}
+                                                keyboardType="numeric"
+                                            />
+                                            {Boolean(errorList.lotQty) && (
+                                                <HelperText type="error" visible={errorList.lotQty} padding={'none'} style={styles.errorStyle}>
+                                                    This field is required
+                                                </HelperText>
+                                            )}
+                                        </View>
+                                        {Boolean(icSettings?.IsRefNo) && (
+                                            <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                                <Text style={styles.inputText}>Serial Number</Text>
+                                                <TextInput
+                                                    style={[styles.inputBox, { backgroundColor: COLORS.icborder }]}
+                                                    value={selectedValue?.ReferenceNo}
+                                                    editable={false}
+                                                />
+                                            </View>
+                                        )}
+                                        {Boolean(selectedValue.TypeOfInspection == 1) && (
+                                            <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                                <Text style={styles.inputText}>
+                                                    Receipt Number <Text style={[styles.rquired]}>*</Text>
+                                                </Text>
+                                                <TextInput
+                                                    style={styles.inputBox}
+                                                    onChangeText={val => {
+                                                        handleInputChange('receiptNumber', val);
+                                                    }}
+                                                    value={formFields.receiptNumber}
+                                                />
+                                                {Boolean(errorList.receiptNumber) && (
+                                                    <HelperText
+                                                        type="error"
+                                                        visible={errorList.receiptNumber}
+                                                        padding={'none'}
+                                                        style={styles.errorStyle}>
+                                                        This field is required
+                                                    </HelperText>
+                                                )}
+                                            </View>
+                                        )}
+                                        <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                            <Text style={styles.inputText}>
+                                                Choose Frequency{' '}
+                                                {Boolean(selectedValue.TypeOfInspection == 2) && <Text style={[styles.rquired]}>*</Text>}
+                                            </Text>
+                                            <SingleDropDown
+                                                data={frqList}
+                                                backgroundColor={COLORS.white}
+                                                borderWidth={1}
+                                                marginTop={10}
+                                                title=""
+                                                borderRadius={4}
+                                                borderColor={COLORS.icBottomBox}
+                                                showSearch={true}
+                                                maxHeight={200}
+                                                value={formFields.frequency}
+                                                onChange={async val => {
+                                                    handleInputChange('frequency', val);
+                                                    if (Boolean(selectedValue.TypeOfInspection == 2)) {
+                                                        await getResponsibleList(val);
+                                                    }
+                                                }}
+                                            />
+                                            {Boolean(errorList.frequency) && (
+                                                <HelperText type="error" visible={errorList.frequency} padding={'none'} style={[styles.errorStyle]}>
+                                                    This field is required
+                                                </HelperText>
+                                            )}
+                                        </View>
+                                        {Boolean(selectedValue.TypeOfInspection == 2) && (
+                                            <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                                <View style={{ flexDirection: 'row' }}>
+                                                    <Text style={styles.inputText}>Responsible Person</Text>
+                                                    {Boolean(btndisabled) && (
+                                                        <ActivityIndicator style={{ marginLeft: 5 }} size="small" color={COLORS.apptheme} />
+                                                    )}
+                                                </View>
+                                                <DynamicDropDown
+                                                    isMultiSelect={icSettings?.IsRespPartyMultiSelect}
+                                                    list={resList || []}
+                                                    handleSelectedList={value => {
+                                                        handleInputChange('responsible', value);
+                                                    }}
+                                                    isDisable={icSettings?.IsRespPartyNonEditable}
+                                                />
+                                            </View>
+                                        )}
+                                        {/* <View style={[styles.inputContainer, { width: isTablet ? '48%' : '100%' }]}>
+                                <View style={[styles.row]}>
+                                    <Text style={styles.inputText}>Inspection Mode</Text>
+                                    <TouchableOpacity style={{ paddingHorizontal: 10 }} onPress={() => setShowSamplingModal(true)}>
+                                        <Icon name="edit" size={20} color={COLORS.apptheme} />
+                                    </TouchableOpacity>
                                 </View>
-                            )}
-                            {Boolean(selectedValue.TypeOfInspection == 1) && (
-                                <View style={[styles.inputContainer]}>
-                                    <Text style={styles.inputText}>
-                                        Receipt Number <Text style={[styles.rquired]}>*</Text>
-                                    </Text>
-                                    <TextInput
-                                        style={styles.inputBox}
-                                        onChangeText={val => {
-                                            handleInputChange('receiptNumber', val);
-                                        }}
-                                        value={formFields.receiptNumber}
-                                    />
-                                    {Boolean(errorList.receiptNumber) && (
-                                        <HelperText type="error" visible={errorList.receiptNumber} padding={'none'} style={styles.errorStyle}>
-                                            This field is required
-                                        </HelperText>
-                                    )}
+                                <TextInput style={[styles.inputBox]} value={'Normal'} editable={false} />
+                            </View> */}
+                                    </View>
+                                </ScrollView>
+                                <Divider />
+                                <View style={styles.btnConatiner}>
+                                    <TouchableOpacity disabled={btndisabled} style={styles.cancelConatiner} onPress={hideModal}>
+                                        <Text style={styles.btnStyle}>CANCEL</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        disabled={btndisabled}
+                                        style={styles.cancelConatiner}
+                                        onPress={() => {
+                                            handleSubmitBtnPress();
+                                        }}>
+                                        <Text style={styles.btnStyle}>SUBMIT</Text>
+                                    </TouchableOpacity>
                                 </View>
-                            )}
-                            <View style={[styles.inputContainer]}>
-                                <Text style={styles.inputText}>
-                                    Choose Frequency {Boolean(selectedValue.TypeOfInspection == 2) && <Text style={[styles.rquired]}>*</Text>}
-                                </Text>
-                                <SingleDropDown
-                                    data={frqList}
-                                    backgroundColor={COLORS.white}
-                                    borderWidth={1}
-                                    marginTop={10}
-                                    title=""
-                                    borderRadius={4}
-                                    borderColor={COLORS.icBottomBox}
-                                    showSearch={false}
-                                    maxHeight={200}
-                                    onChange={async val => {
-                                        handleInputChange('frequency', val);
-                                        if (Boolean(selectedValue.TypeOfInspection == 2)) {
-                                            await getResponsibleList(val);
-                                        }
-                                    }}
-                                />
-                                {Boolean(errorList.frequency) && (
-                                    <HelperText type="error" visible={errorList.frequency} padding={'none'} style={[styles.errorStyle]}>
-                                        This field is required
-                                    </HelperText>
-                                )}
                             </View>
-                            {Boolean(selectedValue.TypeOfInspection == 2) && (
-                                <View style={[styles.inputContainer]}>
-                                    <Text style={styles.inputText}>Responsible Person</Text>
-                                    <DynamicDropDown
-                                        isMultiSelect={icSettings?.IsRespPartyMultiSelect}
-                                        list={resList || []}
-                                        handleSelectedList={value => {
-                                            handleInputChange('responsible', value);
-                                        }}
-                                        isDisable={icSettings?.IsRespPartyNonEditable}
-                                    />
-                                </View>
-                            )}
                         </View>
-                    </ScrollView>
-                    <Divider />
-                    <View style={styles.btnConatiner}>
-                        <TouchableOpacity style={styles.cancelConatiner} onPress={hideModal}>
-                            <Text style={styles.btnStyle}>CANCEL</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={styles.cancelConatiner}
-                            onPress={() => {
-                                handleSubmitBtnPress();
-                            }}>
-                            <Text style={styles.btnStyle}>SUBMIT</Text>
-                        </TouchableOpacity>
-                    </View>
+                    </Portal.Host>
                 </Modal>
             )}
+            {Boolean(showSamplingModal) && <SamplingModal visible={showSamplingModal} handleClose={() => setShowSamplingModal(false)} />}
         </>
     );
 };
@@ -533,7 +681,7 @@ const styles = StyleSheet.create({
     },
     headertext: {
         fontFamily: 'OpenSans-SemiBold',
-        fontSize: RFPercentage(2),
+        fontSize: 20,
         paddingBottom: 12,
         color: '#000',
     },
@@ -560,7 +708,8 @@ const styles = StyleSheet.create({
     btnStyle: {
         color: COLORS.apptheme,
         fontFamily: 'OpenSans-Bold',
-        fontSize: RFPercentage(1.8),
+        fontSize: 16,
+        paddingRight: 10,
     },
     rquired: {
         color: COLORS.ERROR,
@@ -572,6 +721,33 @@ const styles = StyleSheet.create({
     errorStyle: {
         color: COLORS.ERROR,
         marginBottom: -5,
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    resultOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.6)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    resultBox: {
+        backgroundColor: '#fff',
+        width: '90%',
+        alignSelf: 'center',
+        maxHeight: 500,
+        paddingHorizontal: 20,
+        paddingTop: 20,
+        justifyContent: 'center',
+    },
+    loaderresultBox: {
+        width: '90%',
+        alignSelf: 'center',
+        maxHeight: 500,
+        paddingHorizontal: 20,
+        paddingTop: 20,
+        justifyContent: 'center',
     },
 });
 

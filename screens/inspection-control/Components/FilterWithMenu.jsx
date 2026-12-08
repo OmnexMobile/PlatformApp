@@ -3,7 +3,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Menu, Divider } from 'react-native-paper';
-import { RFPercentage } from 'react-native-responsive-fontsize';
+import { RFPercentage } from '../../../helpers/responsiveFont';
 import Icon from 'react-native-vector-icons/Ionicons';
 import IconF from 'react-native-vector-icons/Feather';
 import IconM from 'react-native-vector-icons/FontAwesome';
@@ -25,7 +25,7 @@ const FilterWithMenu = ({ dataList = [], type = 'IconFilter', onSelectedPress = 
                 <Text numberOfLines={1} style={[styles.textStyle]}>
                     {filterText == '' ? 'Filter' : filterText}
                 </Text>
-                <Icon name="filter" size={20} color={COLORS.moreIcon}/>
+                <Icon name="filter" size={20} color={COLORS.moreIcon} />
             </TouchableOpacity>
         );
     };
@@ -75,7 +75,10 @@ const FilterWithMenu = ({ dataList = [], type = 'IconFilter', onSelectedPress = 
             {dataList?.map((item, index) => {
                 return (
                     <TouchableOpacity
-                        key={index+1}
+                        onPress={() => {
+                            onMenuPress(item);
+                        }}
+                        key={index + 1}
                         style={{
                             flexDirection: 'row',
                             alignItems: item?.iconName ? 'center' : 'baseline',
@@ -88,7 +91,7 @@ const FilterWithMenu = ({ dataList = [], type = 'IconFilter', onSelectedPress = 
                                 onMenuPress(item);
                             }}
                             title={item?.title}
-                            titleStyle={{ color: '#fff', fontFamily: 'OpenSans-SemiBold', fontSize: RFPercentage(1.6) }}
+                            titleStyle={{ color: '#fff', fontFamily: 'OpenSans-SemiBold', fontSize: 16 }}
                         />
                     </TouchableOpacity>
                 );
@@ -108,10 +111,10 @@ const styles = StyleSheet.create({
         paddingHorizontal: 5,
     },
     textStyle: {
-        fontSize:15,
+        fontSize: 15,
         fontFamily: 'OpenSans-Regular',
         flex: 1,
-        color:'#000'
+        color: '#000',
     },
     containerIconBox: {
         flexDirection: 'row',

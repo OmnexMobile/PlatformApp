@@ -1,97 +1,71 @@
 import { COLORS } from 'constants/theme-constants';
 import { RFPercentage, RFValue } from 'helpers/utils';
 import React, { useEffect, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View, Platform, Share } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View, Platform, Share, ActivityIndicator } from 'react-native';
 import { Divider, Modal } from 'react-native-paper';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import IconF from 'react-native-vector-icons/Feather';
 import FileViewer from 'react-native-file-viewer';
-import RNFS from 'react-native-fs';
-import { Bubbles } from 'react-native-loader';
+import RNFetchBlob from 'react-native-fetch-blob';
 import NoDataFound from '../NoDataFound';
 import { check, request, PERMISSIONS, RESULTS, openSettings } from 'react-native-permissions';
 import { showMessage } from 'react-native-flash-message';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => {} }) => {
+const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => { } }) => {
     const [fileList, setFileList] = useState([]);
     const [showLoader, setShowLoader] = useState(false);
-    const handleFileViewPress = async (fileName, url, fileExtension) => {
+    const insets = useSafeAreaInsets();
+
+    const getMimeType = (extension) => {
+        const mimeTypes = {
+            pdf: 'application/pdf',
+            doc: 'application/msword',
+            docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            xls: 'application/vnd.ms-excel',
+            xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ppt: 'application/vnd.ms-powerpoint',
+            pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            png: 'image/png',
+            jpg: 'image/jpeg',
+            jpeg: 'image/jpeg',
+            gif: 'image/gif',
+            txt: 'text/plain',
+            mp4: 'video/mp4',
+            mp3: 'audio/mpeg',
+        };
+        return mimeTypes[extension?.toLowerCase()] ?? 'application/octet-stream';
+    };
+    const handleFileViewPress = async (fileName, fileContentBase64, fileExtension) => {
         try {
-            // Define the file path (change extension based on file type)
-            let fileNameText = fileName.split('.');
-            const filePath = `${RNFS.DocumentDirectoryPath}/${fileNameText[0]}.${fileExtension}`;
+            // Define the path to save the file
+            const filePath = `${RNFetchBlob.fs.dirs.CacheDir}/${fileName}.${fileExtension}`;
 
-            // Write the Base64 string to a file
-            await RNFS.writeFile(filePath, url, 'base64');
+            // Write the base64 content to a file
+            await RNFetchBlob.fs.writeFile(filePath, fileContentBase64, 'base64');
 
-            // Open the file using FileViewer
-            await FileViewer.open(filePath);
+            // Open the file with the device's default viewer
+            if (Platform.OS === 'ios') {
+                await RNFetchBlob.ios.openDocument(filePath);
+            } else {
+                await RNFetchBlob.android.actionViewIntent(filePath, getMimeType(fileExtension));
+            }
         } catch (error) {
+            // console.error('Error viewing file:', error);
+            // Alert.alert('Error', 'Unable to open the file.');
             Alert.alert('Error', 'Failed to open file: ' + error.message);
         }
     };
-    useEffect(() => {
-        if (list?.length) {
-            setFileList([...list]);
-        } else {
-            setFileList([]);
-        }
-    }, [list]);
-    const handleDownloadLocal = async (fileName, base64Data, fileExtension) => {
-        try {
-            const fileNameText = fileName.split('.')[0];
-            const fullFileName = `${fileNameText}.${fileExtension}`;
 
-            if (Platform.OS === 'android') {
-                const filePath = `${RNFS.DownloadDirectoryPath}/${fullFileName}`;
-                await RNFS.writeFile(filePath, base64Data, 'base64');
-                showMessage({
-                    message: 'File saved successfully',
-                    backgroundColor: COLORS.SUCCESS,
-                    color: COLORS.white,
-                    duration: 1500,
-                    statusBarHeight: 40,
-                    icon: 'success',
-                    position: 'right',
-                     style: { height: 150, alignItems: 'flex-end' },
-                });
-                return filePath;
-            } else {
-                const filePath = `${RNFS.TemporaryDirectoryPath}/${fullFileName}`;
-                await RNFS.writeFile(filePath, base64Data, 'base64');
-
-                const result = await Share.share({
-                    url: 'file://' + filePath,
-                    message: `Download ${fullFileName}`,
-                    title: fullFileName,
-                });
-                if (result.action === Share.sharedAction) {
-                    showMessage({
-                        message: 'File saved successfully',
-                        backgroundColor: COLORS.SUCCESS,
-                        color: COLORS.white,
-                        duration: 1500,
-                        statusBarHeight: 40,
-                        icon: 'success',
-                        position: 'right',
-                         style: { height: 150, alignItems: 'flex-end' },
-                    });
-                }
-
-                return filePath;
-            }
-        } catch (error) {
-            console.error('Download error:', error);
-            Alert.alert('Error', `Failed to save file: ${error.message}`);
-        }
-    };
     const requestPermsion = async item => {
         const isAndroid11OrAbove = Platform.OS === 'android' && Platform.Version >= 30;
         const permission = Platform.select({
             ios: PERMISSIONS.IOS.PHOTO_LIBRARY_ADD_ONLY,
             android: isAndroid11OrAbove ? null : PERMISSIONS.ANDROID.WRITE_EXTERNAL_STORAGE,
         });
+
         let granted = true;
+
         if (permission) {
             let status = await check(permission);
             if (status === RESULTS.DENIED) {
@@ -99,10 +73,14 @@ const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => {}
             }
 
             if (status === RESULTS.BLOCKED) {
-                Alert.alert('Permission Blocked', 'Storage permission is blocked. Please enable it from Settings.', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open Settings', onPress: () => openSettings() },
-                ]);
+                Alert.alert(
+                    'Permission Blocked',
+                    'Storage permission is blocked. Please enable it from Settings.',
+                    [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Open Settings', onPress: () => openSettings() },
+                    ]
+                );
                 granted = false;
             } else if (status !== RESULTS.GRANTED) {
                 Alert.alert('Permission Denied', 'Storage permission is required to download files.');
@@ -114,6 +92,92 @@ const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => {}
             await handleDownloadLocal(item?.FileName, item.FileContentBase64, item.FileExtension);
         }
     };
+
+    const getUniqueFilePath = async (dir, originalBaseName, extension) => {
+        let baseName = originalBaseName;
+        let fileName = `${baseName}.${extension}`;
+        let filePath = `${dir}/${fileName}`;
+        let counter = 1;
+
+        const namePattern = /(.*)\((\d+)\)$/;
+
+        while (await RNFetchBlob.fs.exists(filePath)) {
+            const match = baseName.match(namePattern);
+
+            if (match) {
+                baseName = `${match[1]}(${parseInt(match[2], 10) + 1})`;
+            } else {
+                baseName = `${originalBaseName}(${counter})`;
+            }
+
+            fileName = `${baseName}.${extension}`;
+            filePath = `${dir}/${fileName}`;
+            counter++;
+        }
+
+        return { fileName, filePath };
+    };
+
+
+    const handleDownloadLocal = async (fileNameValue, base64Data, fileExtension) => {
+        try {
+            const dir =
+                Platform.OS === 'android'
+                    ? RNFetchBlob.fs.dirs.DownloadDir
+                    : RNFetchBlob.fs.dirs.CacheDir;
+
+            const fileNameText = fileNameValue?.split('.')[0] || 'File';
+            const ext = fileExtension || fileNameValue?.split('.').pop() || 'txt';
+
+            const { fileName, filePath } = await getUniqueFilePath(dir, fileNameText, ext);
+
+            await RNFetchBlob.fs.writeFile(filePath, base64Data, 'base64');
+
+            if (Platform.OS === 'android') {
+                // ✅ Notify media store so file appears in Downloads
+                await RNFetchBlob.android.addCompleteDownload({
+                    title: fileName,
+                    description: 'File downloaded successfully',
+                    mime: getMimeType(ext),
+                    path: filePath,
+                    showNotification: true,
+                });
+
+                showMessage({
+                    message: 'File saved successfully',
+                    backgroundColor: COLORS.SUCCESS,
+                    color: COLORS.white,
+                    duration: 1500,
+                });
+            } else {
+                const result = await Share.share({
+                    url: 'file://' + filePath,
+                    title: fileName,
+                });
+
+                if (result.action === Share.sharedAction) {
+                    showMessage({
+                        message: 'File saved successfully',
+                        backgroundColor: COLORS.SUCCESS,
+                        color: COLORS.white,
+                        duration: 1500,
+                    });
+                }
+            }
+
+            return filePath;
+        } catch (error) {
+            console.error('Download error:', error);
+            Alert.alert('Error', `Failed to save file: ${error.message}`);
+        }
+    };
+    useEffect(() => {
+        if (list?.length) {
+            setFileList([...list]);
+        } else {
+            setFileList([]);
+        }
+    }, [list]);
 
     const renderFiles = ({ item, index }) => {
         return (
@@ -131,13 +195,13 @@ const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => {}
                     }}>
                     <IconF name="eye" size={25} color={COLORS.grey} />
                 </TouchableOpacity>
-                {/* <TouchableOpacity
+                <TouchableOpacity
                     style={{ marginLeft: 10 }}
                     onPress={async () => {
                         await requestPermsion(item);
                     }}>
                     <IconF name="download" size={25} color={COLORS.grey} />
-                </TouchableOpacity> */}
+                </TouchableOpacity>
             </View>
         );
     };
@@ -151,7 +215,7 @@ const OfflineFileViewModal = ({ list = [], visible = false, onDismiss = () => {}
                     <View style={[styles.contentBox]}>
                         {Boolean(showLoader) ? (
                             <View style={[styles.loaderStyle]}>
-                                <Bubbles size={10} color="#12C0CF" />
+                                <ActivityIndicator size="large" color="#12C0CF" />
                             </View>
                         ) : Boolean(fileList.length) ? (
                             <FlatList data={fileList} renderItem={renderFiles} showsVerticalScrollIndicator={false} />
@@ -215,7 +279,7 @@ const styles = StyleSheet.create({
     btnStyle: {
         color: COLORS.apptheme,
         fontFamily: 'OpenSans-Bold',
-        fontSize: RFPercentage(1.8),
+        fontSize: 18,
     },
     iconConatiner: {
         backgroundColor: COLORS.apptheme,
@@ -233,7 +297,7 @@ const styles = StyleSheet.create({
     },
     fileText: {
         fontFamily: 'OpenSans-SemiBold',
-        fontSize: RFPercentage(1.7),
+        fontSize: 16,
         color: COLORS.ictextBlack,
     },
     loaderStyle: {

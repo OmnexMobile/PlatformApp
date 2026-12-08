@@ -1,6 +1,17 @@
 import { ButtonComponent } from 'components';
 import React, { useEffect, useState } from 'react';
-import { FlatList, Platform, RefreshControl, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import {
+    ActivityIndicator,
+    FlatList,
+    Platform,
+    RefreshControl,
+    StyleSheet,
+    Switch,
+    Text,
+    TouchableOpacity,
+    useWindowDimensions,
+    View,
+} from 'react-native';
 import CustomHeader from '../Components/CustomHeader';
 import { COLORS } from 'constants/theme-constants';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -24,8 +35,8 @@ import { postAPI } from 'global/api-helpers';
 import ApiUrl from 'global/ApiUrl';
 import { deleteAllInspectionData, getInspectionDataByUserAndSite } from 'store/database/inspectStorage';
 import { Modal } from 'react-native-paper';
-import { Bubbles } from 'react-native-loader';
-import { getICList } from 'helpers/utils';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const filterList = [
     {
@@ -60,8 +71,10 @@ const moreList = [
     },
 ];
 const InspectionSchedule = () => {
+    const insets = useSafeAreaInsets();
     const { height } = useWindowDimensions();
-    const { icUserData } = useSelector(state => state.inspection);
+    const { icUserData, icSettings, dateFormat } = useSelector(state => state.inspection);
+    const uiDateFormat = dateFormat || 'DD/MM/YYYY';
     const dispatch = useDispatch();
     const isFocused = useIsFocused();
     const {
@@ -70,6 +83,7 @@ const InspectionSchedule = () => {
     } = useAppContext();
     const navigation = useNavigation();
     const [showModal, setShowModal] = useState(false);
+    const [multiOperationEnabled, setMultiOperationEnabled] = useState(true);
     const [filterData, setFilterData] = useState({
         startDate: moment().subtract(7, 'days').toDate(),
         endDate: new Date(),
@@ -106,31 +120,37 @@ const InspectionSchedule = () => {
     //     console.log(list, '*********************************************list.length');
     // };
     const getOverAllSettings = async () => {
-        const settingsRes = await postAPI(`${ApiUrl.IC_SETTINGS}`);
+        const formDate = new FormData();
+        formDate.append('UserID', parseInt(icUserData?.userData?.UserId));
+        formDate.append('SiteID', parseInt(icUserData?.userData?.Siteid));
+        const settingsRes = await postAPI(`${ApiUrl.IC_SETTINGS}`, formDate);
         if (settingsRes.Success) {
-            dispatch({ type: 'IC_SETTINGS', icSettings: settingsRes?.Data[0] || {} });
+            const settings = {
+                ...settingsRes?.Data[0],
+            };
+            dispatch({ type: 'IC_SETTINGS', icSettings: settings || {} });
         }
+        return settingsRes;
     };
-    const handleListFetch = async (inspect = null, showSktn = true, filterType = '') => {
+    const handleListFetch = async (inspect = null, showSktn = true, filterType = '', isMultiOperation = false) => {
         // await deleteAllInspectionData();
-        const inspectList = await getInspectionDataByUserAndSite(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
         showSktn && setShowSkeleton(true);
+        const inspectList = await getInspectionDataByUserAndSite(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
         const { startDate, endDate, type } = filterData;
         let dateFlag = startDate !== '' && endDate !== '';
         const formData = new FormData();
         formData.append('UserID', icUserData?.userData?.UserId);
-        // formData.append('UserID', 7);
         formData.append('SiteID', parseInt(icUserData?.userData?.Siteid));
         formData.append('LanguageID', 1);
         formData.append('StartDate', dateFlag ? moment(startDate).format('MM/DD/YYYY') : '');
         formData.append('EndDate', dateFlag ? moment(endDate).format('MM/DD/YYYY') : '');
-        // formData.append('InspectionType', inspect !== null ? inspect : type);
+        formData.append('isMultiOperation', isMultiOperation);
         const response = await postAPI(`${ApiUrl.IC_GET_IS}`, formData);
         await getOverAllSettings();
         let retunListData = [];
         if (response.Success) {
             let temp = response?.Data?.InspectionSchedules || [];
-            const updatedArray = temp.map(item => {
+            let updatedArray = temp.map(item => {
                 const match = inspectList.some(
                     compareItem =>
                         compareItem.intProductionItemID === item.ProductionItemId &&
@@ -142,6 +162,13 @@ const InspectionSchedule = () => {
                     isDownloaded: match,
                 };
             });
+
+            const allowedTypes = [];
+            if (icSettings.TabReceivingLotScheduleNeeded) allowedTypes.push('1');
+            if (icSettings.TabInprocessLotScheduleNeeded) allowedTypes.push('2');
+            if (icSettings.TabFinalLotScheduleNeeded) allowedTypes.push('3');
+            updatedArray = allowedTypes.length === 0 ? [] : updatedArray.filter(item => allowedTypes.includes(item.TypeOfInspection));
+
             const sortedSchedules = updatedArray.sort((a, b) => {
                 return new Date(b.ProductionStartDate) - new Date(a.ProductionStartDate);
             });
@@ -185,16 +212,20 @@ const InspectionSchedule = () => {
         }
         setMasterData(tempSearch);
     };
-
+    const handlegetApiCall = async () => {
+        const isGetMultiOperation = await AsyncStorage.getItem('IsMultiOperation');
+        console.log('isGetMultiOperation', isGetMultiOperation);
+        setMultiOperationEnabled(isGetMultiOperation === '1' ? true : false);
+        await handleListFetch(null, true, filterData.type, isGetMultiOperation === '1' ? true : false);
+    };
     useEffect(() => {
-        if (icUserData && isFocused) {
-            console.log('icUserData', icUserData);
-            handleListFetch(null, true, filterData.type);
+        if (icUserData.userData && isFocused) {
+            handlegetApiCall(null, true, filterData.type, multiOperationEnabled);
         }
         return () => {
             setSearch('');
         };
-    }, [icUserData, isFocused]);
+    }, [icUserData, filterData, isFocused]);
     const handleCIbtnpress = () => {
         navigation.navigate(ROUTES.COMPLETED_INSPECTION);
     };
@@ -223,7 +254,7 @@ const InspectionSchedule = () => {
     //                 statusBarHeight: 40,
     //                 icon: 'danger',
     //                 position: 'right',
-    //                  style: { height: 150, alignItems: 'flex-end' },
+    //                 style: Platform.OS === 'ios' ? { height: 90, alignItems: 'flex-end' } : {},
     //             });
     //         }
     //     }
@@ -233,17 +264,13 @@ const InspectionSchedule = () => {
         const tempStart = moment(startDate);
         const tempEnd = moment(endDate);
         if (tempStart.isBefore(tempEnd)) {
-            handleListFetch(null, true, filterData.type);
+            handleListFetch(null, true, filterData.type, multiOperationEnabled);
         } else {
             showMessage({
                 message: 'Start Date must be less than End Date',
                 backgroundColor: COLORS.ERROR,
                 color: COLORS.white,
                 duration: 1500,
-                statusBarHeight: 40,
-                icon: 'danger',
-                position: 'right',
-                style: { height: 150, alignItems: 'flex-end' },
             });
         }
     };
@@ -261,12 +288,14 @@ const InspectionSchedule = () => {
                     <Text style={[styles.operationText]}>
                         Operation Name : <Text style={[styles.secondText]}>{item?.OperationName}</Text>
                     </Text>
-                    <Text style={[styles.operationText]}>
-                        Invoice No : <Text style={[styles.secondText]}>{item?.OrderNumber ? item?.OrderNumber : '-'}</Text>
-                    </Text>
+                    {item?.TypeOfInspection == '1' && (
+                        <Text style={[styles.operationText]}>
+                            Invoice No : <Text style={[styles.secondText]}>{item?.OrderNumber ? item?.OrderNumber : '-'}</Text>
+                        </Text>
+                    )}
                 </View>
                 <View style={[styles.lastBox]}>
-                    <Text style={[styles.secondText]}>{moment(item.ProductionStartDate,"MM/DD/YYYY").format('DD/MM/YYYY')}</Text>
+                    <Text style={[styles.secondText]}>{moment(item.ProductionStartDate, 'MM/DD/YYYY').format(uiDateFormat)}</Text>
                     <View style={[styles.iconlist]}>
                         <TouchableOpacity
                             style={{ marginLeft: 15 }}
@@ -286,10 +315,6 @@ const InspectionSchedule = () => {
                                         backgroundColor: COLORS.WARNING,
                                         color: COLORS.white,
                                         duration: 1500,
-                                        statusBarHeight: 45,
-                                        icon: 'danger',
-                                        position: 'right',
-                                        style: Platform.OS === 'ios' ? { height: 100, alignItems: 'flex-end' } : {},
                                     });
                                 }
                             }}>
@@ -303,7 +328,7 @@ const InspectionSchedule = () => {
     const onRefresh = () => {
         setRefreshing(true);
         setSearch('');
-        handleListFetch(null, false, filterData.type);
+        handleListFetch(null, false, filterData.type, multiOperationEnabled);
     };
     const handleSearch = (value, filterType) => {
         let temp = JSON.parse(JSON.stringify(overAllData));
@@ -337,7 +362,7 @@ const InspectionSchedule = () => {
     const handleSubmitBtnPress = async val => {
         setShowBubble(true);
         const latestInspection = await getInspectionDataByUserAndSite(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
-        const apiData = await handleListFetch(null, false, filterData.type);
+        const apiData = await handleListFetch(null, false, filterData.type, multiOperationEnabled);
         let filterTemp = filterData.type !== '' ? apiData.filter(item => item.TypeOfInspection == filterData.type) : apiData;
         let temp = [...filterTemp] || [];
         const updatedArray = temp.map(item => {
@@ -354,9 +379,7 @@ const InspectionSchedule = () => {
         });
         setMasterData(updatedArray);
         setShowBubble(false);
-        await getICList(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
     };
-    console.log(masterData.length, 'masterData');
     return (
         <CustomHeader
             title="Inspection Schedule"
@@ -382,8 +405,21 @@ const InspectionSchedule = () => {
                         <DataPickerWithIcon
                             value={filterData?.startDate || null}
                             onSelectedDate={val => {
+                                const { endDate } = filterData;
+                                const tempStart = moment(val);
+                                const tempEnd = moment(endDate);
                                 // handleInputChange('startDate', val, 'dateFilter');
-                                setFilterData(pre => ({ ...pre, startDate: val }));
+                                // setFilterData(pre => ({ ...pre, startDate: val }));
+                                if (tempStart.isBefore(tempEnd)) {
+                                    setFilterData(pre => ({ ...pre, startDate: val }));
+                                } else {
+                                    showMessage({
+                                        message: 'Start Date must be less than End Date',
+                                        backgroundColor: COLORS.ERROR,
+                                        color: COLORS.white,
+                                        duration: 1500,
+                                    });
+                                }
                             }}
                         />
                     </View>
@@ -392,8 +428,21 @@ const InspectionSchedule = () => {
                             value={filterData?.endDate || null}
                             placeHolder="End Date"
                             onSelectedDate={val => {
-                                setFilterData(pre => ({ ...pre, endDate: val }));
+                                // setFilterData(pre => ({ ...pre, endDate: val }));
                                 // handleInputChange('endDate', val, 'dateFilter');
+                                const { startDate } = filterData;
+                                const tempStart = moment(startDate);
+                                const tempEnd = moment(val);
+                                if (tempStart.isBefore(tempEnd)) {
+                                    setFilterData(pre => ({ ...pre, endDate: val }));
+                                } else {
+                                    showMessage({
+                                        message: 'Start Date must be less than End Date',
+                                        backgroundColor: COLORS.ERROR,
+                                        color: COLORS.white,
+                                        duration: 1500,
+                                    });
+                                }
                             }}
                         />
                     </View>
@@ -423,6 +472,28 @@ const InspectionSchedule = () => {
                             }}
                         /> */}
                     </View>
+                </View>
+                <View style={styles.multiOperationToggle}>
+                    <View style={styles.toggleTextContainer}>
+                        <Text style={styles.toggleTitle}>Multi-operation view</Text>
+
+                        <Text style={styles.toggleDescription}>Group operations by production item</Text>
+                    </View>
+                    <Switch
+                        value={multiOperationEnabled}
+                        onValueChange={async handleToggleChange => {
+                            console.log('handleToggleChange', handleToggleChange);
+                            setMultiOperationEnabled(handleToggleChange);
+                            await AsyncStorage.setItem('IsMultiOperation', handleToggleChange ? '1' : '0');
+                            await handleListFetch(null, true, filterData.type, handleToggleChange);
+                        }}
+                        trackColor={{
+                            false: '#BDBDBD',
+                            true: '#12C0CF',
+                        }}
+                        thumbColor={COLORS.white}
+                        accessibilityLabel="Multi-operation view"
+                    />
                 </View>
                 {showSkeleton ? (
                     <IcSkeleton type={PLACEHOLDERS.INSPECTION_CARD} />
@@ -467,6 +538,7 @@ const InspectionSchedule = () => {
                     shiftData={formList.shiftList}
                     userData={icUserData?.userData}
                     selectedSite={selectedSite}
+                    multiOperationEnabled={multiOperationEnabled}
                 />
             )}
             {Boolean(showFileModal) && (
@@ -504,7 +576,7 @@ const InspectionSchedule = () => {
                         flex: 1,
                         height: '100%',
                     }}>
-                    <Bubbles size={10} color="#12C0CF" />
+                    <ActivityIndicator size="large" color="#12C0CF" />
                 </Modal>
             )}
         </CustomHeader>
@@ -579,10 +651,10 @@ const styles = StyleSheet.create({
         color: COLORS.headerText,
     },
     filterBox: {
-        width: '30%',
+        width: '32%',
     },
     filterList: {
-        width: '25%',
+        width: '23%',
     },
     iconFilter: {
         width: '10%',
@@ -601,6 +673,37 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: 40,
+    },
+    multiOperationToggle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 15,
+        paddingVertical: 12,
+        marginHorizontal: 10,
+        marginBottom: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: COLORS.icborder,
+        backgroundColor: COLORS.white,
+    },
+
+    toggleTextContainer: {
+        flex: 1,
+        paddingRight: 10,
+    },
+
+    toggleTitle: {
+        fontSize: 15,
+        fontFamily: 'OpenSans-SemiBold',
+        color: COLORS.ictextBlack,
+    },
+
+    toggleDescription: {
+        fontSize: 12,
+        fontFamily: 'OpenSans-Regular',
+        color: COLORS.textDark,
+        marginTop: 3,
     },
 });
 

@@ -9,10 +9,20 @@ import { DATE_FORMAT, IMAGE_UPLOAD_STATUS, INPUTS_CONSTANTS, LOCAL_STORAGE_VARIA
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { check, request, openSettings, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { getInspectionDataByUserAndSite } from 'store/database/inspectStorage';
+import { getInspectionCountByUserAndSite, getInspectionDataByUserAndSite } from 'store/database/inspectStorage';
 import localStorage from 'global/localStorage';
 import ApiUrl from 'global/ApiUrl';
 import { useDispatch } from 'react-redux';
+import { getApp } from '@react-native-firebase/app';
+import {
+    getMessaging,
+    requestPermission,
+    getToken,
+    getAPNSToken,
+    isDeviceRegisteredForRemoteMessages,
+    registerDeviceForRemoteMessages,
+    hasPermission,
+} from '@react-native-firebase/messaging';
 
 LogBox.ignoreLogs(['Require cycle:']);
 
@@ -375,29 +385,30 @@ export const getDisplayValue = (columnValue, columnData, rowData, timeSettings) 
 //     AsyncStorage.setItem('countIC', JSON.stringify(OverAllCount));
 // };
 export const getICList = async (userId, siteId, online = true) => {
+    console.log(userId, siteId,'apiDatautils')
     const OpList = await getInspectionDataByUserAndSite(userId, siteId);
+    const opddlist = await getInspectionCountByUserAndSite(userId, siteId);
     const completedList = OpList?.filter(item => item?.status === 'Completed');
     const ICAPIURL = await localStorage.getData(LOCAL_STORAGE_VARIABLES.IC_API_URL);
     let apiData;
     if (online) {
         const formData = new FormData();
-        const startDate = moment().subtract(7, 'days').toDate();
-        const endDate = new Date();
         formData.append('userId', userId);
         formData.append('siteId', siteId);
-        formData.append('LanguageID', 1);
-        formData.append('StartDate', moment(startDate).format('MM/DD/YYYY'));
-        formData.append('EndDate', moment(endDate).format('MM/DD/YYYY'));
+        // formData.append('LanguageID', 1);
+        // formData.append('StartDate', moment(startDate).format('MM/DD/YYYY'));
+        // formData.append('EndDate', moment(endDate).format('MM/DD/YYYY'));
         try {
-            const res = await fetch(`${ICAPIURL}${ApiUrl.IC_GET_IS}`, {
+            const res = await fetch(`${ICAPIURL}${ApiUrl.IC_LIST_COUNT}`, {
                 method: 'POST',
                 body: formData, // No need to set headers; fetch auto-sets multipart boundary
             });
             const data = await res.json();
+            console.log('IC_LIST_COUNT', data);
             apiData = {
-                InspectionSchedule: data?.Data?.InspectionSchedules?.length || 0,
-                SearchInspection: 0,
-                SupervisorSchedule: 0,
+                InspectionSchedule: data?.Data?.InspectionSchedule || 0,
+                SearchInspection: data?.Data?.SearchInspection || 0,
+                SupervisorSchedule: data?.Data?.SupervisorSchedule || 0,
             };
         } catch (error) {
             console.error('Fetch Error:', error);
@@ -413,12 +424,12 @@ export const getICList = async (userId, siteId, online = true) => {
     }
     const OverAllCount = {
         inspection: apiData?.InspectionSchedule || 0, // api data need to add
-        search: 0, // api data need to add
+        search: apiData?.SearchInspection || 0, // api data need to add
         completed: completedList?.length || 0,
-        operatorList: OpList?.length || 0,
-        supervisor: 0,
+        operatorList: opddlist?.total || 0,
+        supervisor: apiData?.SupervisorSchedule || 0,
     };
-    console.log('apiDatautils',OverAllCount, OpList, completedList, apiData);
+    console.log('apiDatautils', OverAllCount, OpList?.length, completedList?.length, apiData, opddlist);
 
     AsyncStorage.setItem('countIC', JSON.stringify(OverAllCount));
 };
@@ -468,3 +479,179 @@ export const getICSettingsData = async (userId, siteId) => {
 //         return {};
 //     }
 // };
+export async function requestNotificationPermission() {
+    const firebaseApp = getApp();
+    const messaging = getMessaging(firebaseApp);
+    let permissionRequestInFlight = null;
+    // --- 1. ANDROID 13+ ---
+    if (Platform.OS === 'android' && Platform.Version >= 33) {
+        const androidPermission = 'android.permission.POST_NOTIFICATIONS';
+        let status = await check(androidPermission);
+
+        if (status === RESULTS.DENIED) {
+            status = await request(androidPermission);
+        }
+
+        if (status === RESULTS.GRANTED) {
+            console.log('✅ Android Notification Permission Granted');
+            const token = await getToken(messaging);
+            console.log('FCM Token:', token);
+            return true;
+        }
+
+        if (status === RESULTS.BLOCKED) {
+            Alert.alert('Notifications Disabled', 'Enable notifications from settings.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Open Settings', onPress: openSettings },
+            ]);
+        }
+        return false;
+    }
+
+    // if (Platform.OS === 'ios') {
+    //     try {
+    //         // ✅ Always force register — skip the isRegistered check entirely
+    //         await registerDeviceForRemoteMessages(messaging);
+    //         console.log('✅ Device registered for remote messages', messaging);
+
+    //         const authStatus = await requestPermission(messaging);
+    //         const enabled = authStatus === 1 || authStatus === 2;
+    //         console.log('iOS Permission Status:', authStatus);
+
+    //         if (!enabled) {
+    //             Alert.alert('Notifications Disabled', 'Please enable notifications in settings.', [
+    //                 { text: 'Cancel', style: 'cancel' },
+    //                 { text: 'Open Settings', onPress: openSettings },
+    //             ]);
+    //             return false;
+    //         }
+
+    //         // ✅ Wait for APNS token with a retry loop (can take a moment on real devices)
+    //         let apnsToken = null;
+    //         let retries = 0;
+    //         while (!apnsToken && retries < 5) {
+    //             apnsToken = await getAPNSToken(messaging);
+    //             if (!apnsToken) {
+    //                 await new Promise(res => setTimeout(res, 1000)); // wait 1s
+    //                 retries++;
+    //             }
+    //         }
+
+    //         if (!apnsToken) {
+    //             console.warn('❌ APNS token still null after retries — cannot get FCM token on iOS');
+    //             return false; // Don't proceed if APNS token never arrived
+    //         }
+
+    //         console.log('✅ APNS Token:', apnsToken);
+
+    //         const fcmToken = await getToken(messaging);
+    //         console.log('✅ FCM Token:', fcmToken);
+
+    //         return true;
+    //     } catch (error) {
+    //         console.error('❌ iOS Notification Setup Error:', error);
+    //         return false;
+    //     }
+    // }
+    if (Platform.OS === 'ios') {
+    try {
+        // Check current status first — avoids re-triggering requestAuthorization
+        // when it's already been determined (granted or denied).
+        const currentStatus = await hasPermission(messaging); // messaging().hasPermission()
+        let authStatus = currentStatus;
+
+        const alreadyEnabled = currentStatus === 1 || currentStatus === 2;
+
+        if (!alreadyEnabled) {
+            authStatus = await requestPermission(messaging);
+        }
+
+        const enabled = authStatus === 1 || authStatus === 2;
+        console.log('iOS Permission Status:', authStatus);
+
+        if (!enabled) {
+            Alert.alert('Notifications Disabled', 'Please enable notifications in settings.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Open Settings', onPress: openSettings },
+            ]);
+            return false;
+        }
+
+        await registerDeviceForRemoteMessages(messaging);
+        console.log('✅ Device registered for remote messages');
+
+        let apnsToken = null;
+        let retries = 0;
+        while (!apnsToken && retries < 5) {
+            apnsToken = await getAPNSToken(messaging);
+            if (!apnsToken) {
+                await new Promise(res => setTimeout(res, 1000));
+                retries++;
+            }
+        }
+
+        if (!apnsToken) {
+            console.warn('❌ APNS token still null after retries');
+            return false;
+        }
+
+        const fcmToken = await getToken(messaging);
+        console.log('✅ FCM Token:', fcmToken);
+        return true;
+    } catch (error) {
+        console.error('❌ iOS Notification Setup Error:', error);
+        return false;
+    }
+}
+    // --- 3. ANDROID < 13 ---
+    console.log('✅ Older Android: Permission auto granted');
+    const token = await getToken(messaging);
+    console.log('FCM Token:', token);
+
+    return true;
+}
+
+const calRound = (num, decimals = 4) => {
+    return Number(num.toFixed(decimals));
+};
+export const calculateCapability = (actualValues, lsl, usl) => {
+    const n = actualValues.length;
+
+    // --- Mean ---
+    const mean = n > 0 ? actualValues.reduce((sum, v) => sum + v, 0) / n : 0;
+
+    // --- Overall Std Dev (sample std dev, n-1) -> Pp/Ppk ---
+    const sumSqDiff = actualValues.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0);
+    const stdDevOverall = n > 1 ? Math.sqrt(sumSqDiff / (n - 1)) : 0;
+
+    // --- Moving Range Std Dev -> Cp/Cpk ---
+    const movingRanges = [];
+    for (let i = 1; i < n; i++) {
+        movingRanges.push(Math.abs(actualValues[i] - actualValues[i - 1]));
+    }
+    const mrBar = movingRanges.length > 0 ? movingRanges.reduce((sum, v) => sum + v, 0) / movingRanges.length : 0;
+
+    const d2 = 1.128; // constant for moving range of 2 consecutive points
+    const stdDevShortTerm = mrBar / d2;
+
+    // --- Guard against divide-by-zero ---
+    const safeOverall = stdDevOverall === 0 ? null : stdDevOverall;
+    const safeShortTerm = stdDevShortTerm === 0 ? null : stdDevShortTerm;
+
+    const pp = safeOverall ? (usl - lsl) / (6 * safeOverall) : null;
+    const ppk = safeOverall ? Math.min((usl - mean) / (3 * safeOverall), (mean - lsl) / (3 * safeOverall)) : null;
+
+    const cp = safeShortTerm ? (usl - lsl) / (6 * safeShortTerm) : null;
+    const cpk = safeShortTerm ? Math.min((usl - mean) / (3 * safeShortTerm), (mean - lsl) / (3 * safeShortTerm)) : null;
+
+    return {
+        sampleSize: n,
+        mean: calRound(mean),
+        stdDevOverall: calRound(stdDevOverall),
+        stdDevShortTerm: calRound(stdDevShortTerm),
+        pp: pp !== null ? calRound(pp) : null,
+        ppk: ppk !== null ? calRound(ppk) : null,
+        cp: cp !== null ? calRound(cp) : null,
+        cpk: cpk !== null ? calRound(cpk) : null,
+    };
+};

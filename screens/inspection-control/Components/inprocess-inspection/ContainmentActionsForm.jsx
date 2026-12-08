@@ -4,10 +4,12 @@ import InputBoxWithHeader from '../InputBoxWithHeader';
 import { ButtonComponent } from 'components';
 import { COLORS } from 'constants/theme-constants';
 import { showMessage } from 'react-native-flash-message';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const ContainmentActionsForm = ({ type = '', masterData, handleSubmit = () => {}, inspectionType = '' }) => {
     const [pageData, setPageData] = useState({});
     const inputRefs = useRef({});
+    const insets = useSafeAreaInsets();
     useEffect(() => {
         setPageData(masterData);
     }, [masterData]);
@@ -57,10 +59,6 @@ const ContainmentActionsForm = ({ type = '', masterData, handleSubmit = () => {}
                 backgroundColor: COLORS.ERROR,
                 color: COLORS.white,
                 duration: 1500,
-                statusBarHeight: 40,
-                icon: 'warning',
-                position: 'right',
-                 style: { height: 150, alignItems: 'flex-end' },
             });
         }
     };

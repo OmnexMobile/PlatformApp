@@ -12,7 +12,11 @@ import { LOCAL_STORAGE_VARIABLES, STATUS_CODES, TOAST_STATUS } from 'constants/a
 import { getDashboardConcernCounts, getPendingConcernList, getTodayConcernList, getUpcomingConcernList } from '../home/home.action';
 import { useDispatch, useSelector } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {  showErrorMessage,successMessage } from 'helpers/utils';
+import { showErrorMessage, successMessage } from 'helpers/utils';
+import { fetchFCMToken } from 'screens/notificationService';
+import { postAPI } from 'global/api-helpers';
+import ApiUrl from 'global/ApiUrl';
+import localStorage from 'global/localStorage';
 
 const GlobalSites = () => {
     const [searchKey, setSearchKey] = useState('');
@@ -77,29 +81,56 @@ const GlobalSites = () => {
     );
 
     useEffect(() => {
-      const updateSiteId = async () => {
-        try {
-          const storedDetails = await AsyncStorage.getItem('userDetails');
-          if (storedDetails) {
-            let parsedDetails = JSON.parse(storedDetails);
-            // Update only siteId
-            parsedDetails.siteId = sites?.selectedSite?.Siteid;
-            // Save back to storage
-            await AsyncStorage.setItem('userDetails', JSON.stringify(parsedDetails));
-            console.log('Updated userDetails:', parsedDetails);
-          } else {
-            console.log("No userDetails found in storage");
-          }
-        } catch (error) {
-            console.log("Error updating userDetails:", error);
+        const updateSiteId = async () => {
+            try {
+                const storedDetails = await AsyncStorage.getItem('userDetails');
+                if (storedDetails) {
+                    let parsedDetails = JSON.parse(storedDetails);
+                    // Update only siteId
+                    parsedDetails.siteId = sites?.selectedSite?.Siteid;
+                    // Save back to storage
+                    await AsyncStorage.setItem('userDetails', JSON.stringify(parsedDetails));
+                    console.log('Updated userDetails:', parsedDetails);
+                } else {
+                    console.log('No userDetails found in storage');
+                }
+            } catch (error) {
+                console.log('Error updating userDetails:', error);
+            }
+        };
+        if (sites?.selectedSite?.Siteid) {
+            updateSiteId();
         }
-      };
-      if (sites?.selectedSite?.Siteid) {
-          updateSiteId();
-      }
     }, [sites]);
 
-
+    const updateUpdateRegisterToken = async item => {
+        const fcmToken = await fetchFCMToken();
+        const deviceId = await AsyncStorage.getItem('deviceid');
+        const APIURL = await localStorage.getData(LOCAL_STORAGE_VARIABLES.IC_API_URL);
+        const tokenPayload = {
+            UserId: icUserData?.userData?.UserId,
+            SiteId: item?.Siteid,
+            Token: fcmToken,
+            DeviceId: deviceId,
+            DeviceType: Platform.OS,
+        };
+        try {
+            const res = await fetch(`${APIURL}${ApiUrl.IC_FCM_REGISTER}`, {
+                method: 'POST',
+                body: JSON.stringify(tokenPayload),
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            });
+            const data = await res.json();
+            if (data?.Success) {
+                return null;
+            }
+        } catch (error) {
+            return null;
+        }
+        return null;
+    };
     console.log('current sites--->', sites);
     console.log('current filteredSites', sites?.selectedSite, '--', sites?.selectedSite?.Siteid, '--', filteredSites);
 
@@ -107,11 +138,7 @@ const GlobalSites = () => {
         // <View style={[styles.container, { backgroundColor: theme.mode.backgroundColor }]}>
         <Content noPadding>
             <Header title="Choose Site" />
-            <ListSearch
-                searchKey={searchKey}
-                setSearchKey={setSearchKey}
-                placeholder="search by site name"
-            />
+            <ListSearch searchKey={searchKey} setSearchKey={setSearchKey} placeholder="search by site name" />
             {/* <View
         style={[
           styles.header,a
@@ -131,7 +158,7 @@ const GlobalSites = () => {
                 {!!filteredSites?.length ? (
                     filteredSites.map(({ Siteid, SiteName, img = null }, index) => (
                         <Ripple
-                            onPress={() => {
+                            onPress={async () => {
                                 let newIcUserData = {
                                     userData: filteredSites[index] || {},
                                     token: icUserData?.token || '',
@@ -140,6 +167,7 @@ const GlobalSites = () => {
                                     type: 'IC_USER_DATA',
                                     icUserData: newIcUserData,
                                 });
+                                await updateUpdateRegisterToken(filteredSites[index]);
                                 handleSite(filteredSites[index]);
                                 successMessage({ message: 'Loading...', description: 'setting up site details...' });
                             }}

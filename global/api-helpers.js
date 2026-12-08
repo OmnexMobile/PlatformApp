@@ -49,3 +49,12 @@ export const deleteAPI = async (url, data) => {
         return { success: false, data: {}, message: error };
     }
 };
+
+export const getAPICall = async url => {
+    try {
+        const response = await axios.get(url);
+        return response;
+    } catch (error) {
+        return { success: false, data: {} };
+    }
+};

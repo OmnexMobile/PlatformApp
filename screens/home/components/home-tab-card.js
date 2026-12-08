@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-    TouchableOpacity,
-    SafeAreaView,
-    View,
-    FlatList,
-    StyleSheet,
-    Text,
-    LogBox,
-    Modal,
-    ActivityIndicator,
-    TextInput,
-} from 'react-native';
+import { TouchableOpacity, SafeAreaView, View, FlatList, StyleSheet, Text, LogBox, Modal, ActivityIndicator, TextInput } from 'react-native';
 // import { Card, IconButton } from 'react-native-paper';
 import { SPACING } from 'constants/theme-constants';
 import strings from 'config/localization';
@@ -275,13 +264,13 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
                               routeName: ROUTES.COMPLETED_INSPECTION,
                               icid: 3,
                           },
-                        //   {
-                        //       images: IMAGES.ICSS,
-                        //       category: strings.supervisorSchedule,
-                        //       status: icCount ? Number(icCount?.supervisor ?? 0) : undefined,
-                        //       routeName: ROUTES.SUPERVISOR_SCHEDULE,
-                        //       icid: 4,
-                        //   },
+                          {
+                              images: IMAGES.ICSS,
+                              category: strings.supervisorSchedule,
+                              status: icCount ? Number(icCount?.supervisor ?? 0) : undefined,
+                              routeName: ROUTES.SUPERVISOR_SCHEDULE,
+                              icid: 4,
+                          },
                       ]
                     : [],
         },
@@ -403,55 +392,54 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
     console.log('Document:', moduleLicenses?.hasDocumentProLicense);
 
     const dataSet = React.useMemo(() => {
-        // const inspectionIndex = data.findIndex(item => item.id === 5);
-        // data[inspectionIndex].detail = data[inspectionIndex].detail.filter(item => {
-        //     // Hide Supervisor Schedule if all supervisor flags false
-        //     if (
-        //         item?.icid === 4 &&
-        //         !icSettings?.TabReceivingSupervisorNeeded &&
-        //         !icSettings?.TabInprocessSupervisorNeeded &&
-        //         !icSettings?.TabFinalSupervisorNeeded
-        //     ) {
-        //         return false;
-        //     }
+        const inspectionIndex = data.findIndex(item => item.id === 5);
+        data[inspectionIndex].detail = data[inspectionIndex].detail.filter(item => {
+            // Hide Supervisor Schedule if all supervisor flags false
+            if (
+                item?.icid === 4 &&
+                !icSettings?.TabReceivingSupervisorNeeded &&
+                !icSettings?.TabInprocessSupervisorNeeded &&
+                !icSettings?.TabFinalSupervisorNeeded
+            ) {
+                return false;
+            }
 
-        //     // Hide Inspection Schedule if receiving/inprocess both false
-        //     if (
-        //         item?.icid === 1 &&
-        //         !icSettings?.TabReceivingLotScheduleNeeded &&
-        //         !icSettings?.TabInprocessLotScheduleNeeded &&
-        //         !icSettings?.TabFinalLotScheduleNeeded
-        //     ) {
-        //         return false;
-        //     }
-        //     return true;
-        // });
+            // Hide Inspection Schedule if receiving/inprocess both false
+            if (
+                item?.icid === 1 &&
+                !icSettings?.TabReceivingLotScheduleNeeded &&
+                !icSettings?.TabInprocessLotScheduleNeeded &&
+                !icSettings?.TabFinalLotScheduleNeeded
+            ) {
+                return false;
+            }
+            return true;
+        });
         let tabData = data;
-        // if (icSettings?.SearchInspectionNeeded && icSettings?.TabSearchInspectionNeeded) {
-        //     if (inspectionIndex !== -1) {
-        //         const detail = data[inspectionIndex].detail;
-        //         const indexOfStatus1 = detail.findIndex(d => d.status === 1 || d.category === strings.inspectionSchedule);
-        //         const newItem = {
-        //             images: IMAGES.ICIS,
-        //             category: strings.searchInspection,
-        //             status: icCount ? Number(icCount?.search ?? 0) : undefined,
-        //             routeName: ROUTES.SEARCH_INSPECTION,
-        //             icid: 1,
-        //         };
-        //         if (indexOfStatus1 !== -1) {
-        //             // Replace existing inspectionSchedule
-        //             detail[indexOfStatus1] = newItem;
-        //         } else {
-        //             // Add searchInspection if not present
-        //             detail.unshift(newItem); // add at the top
-        //         }
-        //         data[inspectionIndex].detail = detail;
-        //     }
-        //     tabData = data;
-        // } else {
-        //     tabData = data;
-        // }
-        //  data is used for show app based on license
+        if (icSettings?.SearchInspectionNeeded && icSettings?.TabSearchInspectionNeeded) {
+            if (inspectionIndex !== -1) {
+                const detail = data[inspectionIndex].detail;
+                const indexOfStatus1 = detail.findIndex(d => d.status === 1 || d.category === strings.inspectionSchedule);
+                const newItem = {
+                    images: IMAGES.ICIS,
+                    category: strings.searchInspection,
+                    status: icCount ? Number(icCount?.search ?? 0) : undefined,
+                    routeName: ROUTES.SEARCH_INSPECTION,
+                    icid: 1,
+                };
+                if (indexOfStatus1 !== -1) {
+                    // Replace existing inspectionSchedule
+                    detail[indexOfStatus1] = newItem;
+                } else {
+                    // Add searchInspection if not present
+                    detail.unshift(newItem); // add at the top
+                }
+                data[inspectionIndex].detail = detail;
+            }
+            tabData = data;
+        } else {
+            tabData = data;
+        }
         if (!tabData || tabData.length === 0) return [];
         const licensedIds = [];
         if (moduleLicenses?.hasApqpPpapLicense) licensedIds.push(1);
@@ -1050,20 +1038,12 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
         const subtitle = getMetricSubtitle(cardItem?.category);
 
         return (
-            <TouchableOpacity
-                activeOpacity={0.9}
-                key={`${sectionTitle}-${index}`}
-                onPress={onPress}
-                style={[styles.metricCard, AuditShadows.metric]}>
+            <TouchableOpacity activeOpacity={0.9} key={`${sectionTitle}-${index}`} onPress={onPress} style={[styles.metricCard, AuditShadows.metric]}>
                 <View style={styles.metricCardBody}>
                     <View style={styles.metricTopRow}>
                         {!!cardItem.images && (
                             <View style={[styles.iconContainer, { backgroundColor: theme.iconBg }]}>
-                                <ImageComponent
-                                    style={styles.metricIconImage}
-                                    source={cardItem.images}
-                                    resizeMode={FastImage.resizeMode.contain}
-                                />
+                                <ImageComponent style={styles.metricIconImage} source={cardItem.images} resizeMode={FastImage.resizeMode.contain} />
                             </View>
                         )}
                         <Text numberOfLines={1} style={styles.metricTitle}>
@@ -1101,11 +1081,7 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
             <View key={sectionKey} style={[styles.moduleCard, AuditShadows.card]}>
                 <TouchableOpacity activeOpacity={0.85} style={styles.moduleCardHeader} onPress={() => toggleSection(sectionKey)}>
                     <View style={styles.moduleIconCircle}>
-                        <ImageComponent
-                            style={styles.moduleIconImage}
-                            source={getModuleIcon(title)}
-                            resizeMode={FastImage.resizeMode.contain}
-                        />
+                        <ImageComponent style={styles.moduleIconImage} source={getModuleIcon(title)} resizeMode={FastImage.resizeMode.contain} />
                     </View>
                     <View style={styles.moduleHeaderText}>
                         <Text numberOfLines={2} style={styles.moduleTitle}>
@@ -1216,7 +1192,18 @@ const TabsCard = ({ countDetails, tabIndex, currentUser, isSupplier }) => {
             items: detail,
             allAuditsPress:
                 title === strings.auditPro
-                    ? () => handleNavigation(title, undefined, 'All Audits', undefined, undefined, undefined, undefined, sumMetricTotal(detail || []), 1)
+                    ? () =>
+                          handleNavigation(
+                              title,
+                              undefined,
+                              'All Audits',
+                              undefined,
+                              undefined,
+                              undefined,
+                              undefined,
+                              sumMetricTotal(detail || []),
+                              1,
+                          )
                     : undefined,
             onMetricPress: items =>
                 handleNavigation(
@@ -1325,7 +1312,7 @@ const styles = StyleSheet.create({
         marginTop: 4,
         fontSize: 15,
         color: '#123C95',
-        fontWeight:'bold'
+        fontWeight: 'bold',
     },
     sectionTotalLoader: {
         alignSelf: 'flex-start',

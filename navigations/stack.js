@@ -695,6 +695,31 @@ export const AppStackData = [
     //     getComponent: () => require('../screens/inspection-control/search-inspection').default,
     //     cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
     // },
+    {
+        name: ROUTES.SEARCH_INSPECTION,
+        getComponent: () => require('../screens/inspection-control/search-inspection').default,
+        cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+    },
+     {
+        name: ROUTES.NOTIFICATION_SCREEN,
+        getComponent: () => require('../screens/inspection-control/notification/index').default,
+        cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+    }, 
+    {
+        name: ROUTES.BARCODE_LIST,
+        getComponent: () => require('../screens/inspection-control/barcodelist/index').default,
+        cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+    }, 
+    {
+        name: ROUTES.REPORT_DOWNTIME,
+        getComponent: () => require('../screens/inspection-control/reportdowntime/index').default,
+        cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+    }, 
+    {
+        name: ROUTES.FILE_UPLOAD_SCREEN,
+        getComponent: () => require('../screens/inspection-control/Components/inprocess-inspection/FileUploadScreen').default,
+        cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
+    },
 ];
 
 export const ProjectData = [

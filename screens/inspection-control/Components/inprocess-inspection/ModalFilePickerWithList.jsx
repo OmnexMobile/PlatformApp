@@ -2,17 +2,18 @@ import { ButtonComponent } from 'components';
 import { COLORS } from 'constants/theme-constants';
 import { RFPercentage } from 'helpers/utils';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, FlatList, StyleSheet, Text, TouchableOpacity, View, SafeAreaView } from 'react-native';
+import { Alert, Modal, FlatList, StyleSheet, Text, TouchableOpacity, View, Platform } from 'react-native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import IconI from 'react-native-vector-icons/Ionicons';
 import IconM from 'react-native-vector-icons/MaterialCommunityIcons';
 import DocumentPicker from 'react-native-document-picker';
 import uuid from 'react-native-uuid';
-import RNFS from 'react-native-fs';
+import RNFetchBlob from 'react-native-fetch-blob';
 import FileViewer from 'react-native-file-viewer';
 import NoDataFound from '../NoDataFound';
 import { showMessage } from 'react-native-flash-message';
 import CameraScreen from './CameraScreen';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const ModalFilePickerWithList = ({
     visible = false,
@@ -34,23 +35,83 @@ const ModalFilePickerWithList = ({
             setFileList([]);
         }
     }, [selectedData]);
-
     const handlePickFile = async () => {
         try {
             const response = await DocumentPicker.pick({
-                presentationStyle: 'fullScreen',
+                type: [DocumentPicker.types.allFiles],
+                allowMultiSelection: false,
+                copyTo: 'cachesDirectory',
             });
-            if (response[0]?.size && response[0]?.size <= 5 * 1024 * 1024) {
-                const base64 = await RNFS.readFile(response[0].uri, 'base64');
-                const fileExtension = response[0]?.name?.split('.').pop();
+
+            const selectedFile = response[0];
+
+            console.log('Selected File:', selectedFile);
+
+            if (!selectedFile) {
+                return;
+            }
+
+            if (selectedFile?.size && selectedFile.size <= 5 * 1024 * 1024) {
+                /*
+                 * react-native-document-picker can return:
+                 *
+                 * uri:
+                 * content://...
+                 *
+                 * fileCopyUri:
+                 * file:///...
+                 *
+                 * Prefer fileCopyUri because it gives us
+                 * a locally accessible file.
+                 */
+                const fileUri = selectedFile.fileCopyUri || selectedFile.uri;
+
+                if (!fileUri) {
+                    throw new Error('Unable to access selected file.');
+                }
+
+                /*
+                 * Remove file:// before passing the path
+                 * to RNFetchBlob.
+                 */
+                const filePath = fileUri.replace(/^file:\/\//, '');
+
+                console.log('File URI:', fileUri);
+                console.log('File Path:', filePath);
+
+                /*
+                 * Read file as Base64
+                 */
+                const base64 = await RNFetchBlob.fs.readFile(filePath, 'base64');
+
+                console.log('Base64 Length:', base64?.length || 0);
+
+                const fileExtension = selectedFile?.name?.split('.').pop()?.toLowerCase() || '';
+
                 const file = {
-                    ...response[0],
+                    ...selectedFile,
+
                     id: uuid.v4(),
-                    base64Url: base64,
-                    fileExtension: fileExtension,
+
+                    Base64: base64,
+
+                    FileType: fileExtension,
+
+                    FileName: selectedFile?.name,
+
+                    // Keep the accessible URI
+                    uri: fileUri,
                 };
-                setFileList([...fileList, file]);
-                // setSelectedData({ ...selectedData, fileList: [...fileList, file] });
+
+                console.log('Final Selected File:', {
+                    id: file.id,
+                    FileName: file.FileName,
+                    FileType: file.FileType,
+                    uri: file.uri,
+                    Base64Length: file.Base64?.length || 0,
+                });
+
+                setFileList(prev => [...prev, file]);
             } else {
                 showMessage({
                     message: 'File size exceeds 5MB limit.',
@@ -60,41 +121,96 @@ const ModalFilePickerWithList = ({
                     statusBarHeight: 40,
                     icon: 'danger',
                     position: 'right',
-                     style: { height: 150, alignItems: 'flex-end' },
+                    style:
+                        Platform.OS === 'ios'
+                            ? {
+                                  height: 90,
+                                  alignItems: 'flex-end',
+                              }
+                            : {},
                 });
             }
         } catch (err) {
+            /*
+             * react-native-document-picker cancellation
+             */
+            if (DocumentPicker.isCancel(err)) {
+                console.log('Document picker cancelled');
+                return;
+            }
+
+            console.log('Document Picker Error:', err);
+
             showMessage({
-                message: `${err}`,
+                message: err?.message || 'Unable to select file.',
                 backgroundColor: COLORS.ERROR,
                 color: COLORS.white,
                 duration: 1500,
                 statusBarHeight: 40,
                 icon: 'danger',
                 position: 'right',
-                 style: { height: 150, alignItems: 'flex-end' },
+                style:
+                    Platform.OS === 'ios'
+                        ? {
+                              height: 90,
+                              alignItems: 'flex-end',
+                          }
+                        : {},
             });
         }
     };
+    const getMimeType = extension => {
+        const mimeTypes = {
+            pdf: 'application/pdf',
+            doc: 'application/msword',
+            docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            xls: 'application/vnd.ms-excel',
+            xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ppt: 'application/vnd.ms-powerpoint',
+            pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            png: 'image/png',
+            jpg: 'image/jpeg',
+            jpeg: 'image/jpeg',
+            gif: 'image/gif',
+            txt: 'text/plain',
+            mp4: 'video/mp4',
+            mp3: 'audio/mpeg',
+        };
+        return mimeTypes[extension?.toLowerCase()] ?? 'application/octet-stream';
+    };
     const openBase64File = async (base64String, fileType, name) => {
+        console.log('openBase64File', base64String, fileType, name);
         try {
-            // Create a temporary file path
-            const path = `${RNFS.CachesDirectoryPath}/${name}.${fileType}`;
+            const ext = fileType?.toLowerCase() || 'txt';
+            const fileName = `${name}.${ext}`;
+            const path = `${RNFetchBlob.fs.dirs.CacheDir}/${fileName}`;
 
             // Write the base64 string to a file
-            await RNFS.writeFile(path, base64String, 'base64');
+            await RNFetchBlob.fs.writeFile(path, base64String, 'base64');
 
-            // Open the file using react-native-file-viewer
-            await FileViewer.open(path);
+            // Verify file written successfully
+            const exists = await RNFetchBlob.fs.exists(path);
+            if (!exists) {
+                Alert.alert('Error', 'File could not be created.');
+                return;
+            }
+
+            if (Platform.OS === 'ios') {
+                // iOS - open document directly
+                await RNFetchBlob.ios.openDocument(path);
+            } else {
+                // Android - open with intent using MIME type
+                await RNFetchBlob.android.actionViewIntent(path, getMimeType(ext));
+            }
         } catch (error) {
-            Alert.alert('Error', 'Unable to open file: ' + error.message);
+            console.error('File open error:', error);
+            Alert.alert('Error', 'Unable to open file.');
         }
     };
     const handleDeletePress = index => {
         let temp = JSON.parse(JSON.stringify(fileList));
         temp.splice(index, 1);
         setFileList(temp);
-        // setSelectedData({ ...selectedData, fileList: temp });
     };
     const handleSaveFile = () => {
         const updatedObj = {
@@ -128,7 +244,7 @@ const ModalFilePickerWithList = ({
                     <TouchableOpacity
                         style={[styles.iconBoxStyle]}
                         onPress={() => {
-                            openBase64File(item.base64Url, item.fileExtension, item?.name);
+                            openBase64File(item.Base64, item.FileType, item?.FileName);
                         }}>
                         <IconI name="eye-outline" size={22} color={COLORS.grey} />
                     </TouchableOpacity>
@@ -149,7 +265,7 @@ const ModalFilePickerWithList = ({
         <Modal visible={visible} onDismiss={onDismiss} onRequestClose={onDismiss} contentContainerStyle={[styles.modalContainer]}>
             <SafeAreaView style={{ flex: 1 }}>
                 {Boolean(showCamer) ? (
-                    <CameraScreen setShowCamer={setShowCamer} setFileList={setFileList} />
+                    <CameraScreen visible={showCamer} setShowCamera={setShowCamer} setFileList={setFileList} handleGetImageData={fileData => {}} />
                 ) : (
                     <View style={[styles.container]}>
                         <View style={[styles.iconBox]}>

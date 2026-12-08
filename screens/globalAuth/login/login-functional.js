@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import CryptoJS from 'react-native-crypto-js';
 import API_URL from 'global/ApiUrl';
-import { LOCAL_STORAGE_VARIABLES, ROUTES } from 'constants/app-constant';
+import { APP_VARIABLES, LOCAL_STORAGE_VARIABLES, ROUTES } from 'constants/app-constant';
 import localStorage from 'global/localStorage';
 import { formReq, showErrorMessage } from 'helpers/utils';
 import strings from 'config/localization';
@@ -18,12 +18,18 @@ import axios from 'axios';
 import APQPActions from 'store/APQP/apqpRedux';
 import AUDITPROActions from 'store/AuditPro/auditRedux';
 import { loadRecentViewed } from 'helpers/recent-viewed-store';
+import { fetchFCMToken } from 'screens/notificationService';
+import { Platform } from 'react-native';
+import { runSsoAuthorization } from '../../../services/ssoAuthorizeFlow'; // adjust path
+import { normalizeSsoConfig } from '../../../services/SsoAuthConfig';
 
 const LoginFunctional = ({}) => {
     const dispatch = useDispatch();
-    const { icLoginlogo } = useSelector(state => state.inspection);
+    const { icLoginlogo,isSsoLogin } = useSelector(state => state.inspection);
     const currentRecentAudits = useSelector(state => state?.audits?.recentAudits);
     const currentRecentActivityAPQP = useSelector(state => state?.projects?.recentActivity);
+    const [selectedLoginType, setSelectedLoginType] = useState(APP_VARIABLES.EWQIMS);
+    const [ssoConfigs, setSsoConfigs] = useState(null);
     const [selectLanguageModal, setSelectLanguageModal] = useState(false);
     const [loginDetails, setLoginDetails] = useState({
         // username: 'Champion1@michelin',
@@ -70,7 +76,53 @@ const LoginFunctional = ({}) => {
     // 	fetchData();
 
     // }, [currentURL])
+    const getSSOConfigs = async () => {
+        try {
+            const saved = (await localStorage.getData(LOCAL_STORAGE_VARIABLES.SSO_CONFIGS)) || {};
+            const hasConfig = Object.keys(saved).length > 0;
+            setSsoConfigs(saved);
+            console.log('SSO configs loaded:', saved, 'hasConfig:', hasConfig);
+            setSelectedLoginType(saved?.SSOActive && hasConfig && normalizeSsoConfig(saved).issuer ? APP_VARIABLES.SSO : APP_VARIABLES.EWQIMS);
+        } catch (error) {
+            console.log('getSSOConfigs error:', error);
+        }
+    };
+    const loginWithSSO = async () => {
+        if (!isRegistered) {
+            navigation.navigate(ROUTES.GLOBAL_REGISTER);
+            return;
+        }
 
+        setLoginDetails(prev => ({ ...prev, loggingIn: true }));
+        const result = await runSsoAuthorization(ssoConfigs);
+        console.log('SSO login result:', result);
+
+        if (!result.ok) {
+            setLoginDetails(prev => ({ ...prev, loggingIn: false }));
+            if (!result.cancelled) {
+                showErrorMessage(result.message, 'top');
+            }
+            return;
+        }
+
+        await AsyncStorage.setItem('ssologinstatusbool', 'true');
+        AsyncStorage.setItem('loginUserName', result?.isSso?.backendLoginValue);
+        AsyncStorage.setItem('loginPassword', '');
+        // loggingIn stays true until handleLoginCall finishes
+        await handleLoginCall(result?.isSso?.backendLoginValue, '', 1, result.isSso);
+    };
+    useEffect(() => {
+        console.log('isSsoLogin changed:', isSsoLogin);
+        const load = async () => {
+            try {
+                await getSSOConfigs();
+                // anything that must run after the configs load
+            } catch (e) {
+                console.log('getSSOConfigs failed:', e);
+            }
+        };
+        load();
+    }, [isSsoLogin]);
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
@@ -146,7 +198,7 @@ const LoginFunctional = ({}) => {
             console.log('get response from Login', loginDetails?.username, loginDetails?.password, encryptedPassword);
             AsyncStorage.setItem('loginUserName', loginDetails?.username);
             AsyncStorage.setItem('loginPassword', loginDetails?.password);
-            await handleLoginCall(encryptedPassword, loginflag);
+            await handleLoginCall(loginDetails?.username, encryptedPassword, loginflag);
         } else {
             navigation.navigate(ROUTES.GLOBAL_REGISTER);
             // navigation.navigate(ROUTES.HOME_FAB_VIEW);
@@ -171,12 +223,12 @@ const LoginFunctional = ({}) => {
         await localStorage.storeData('appLogged', true);
     };
 
-    const handleLoginCall = async (encryptedPassword, loginflag, isSso) => {
+    const handleLoginCall = async (username,encryptedPassword, loginflag, isSso) => {
         const fcmToken = '';
         const deviceId = await AsyncStorage.getItem('deviceid');
         console.log('get deviceId', deviceId);
         try {
-            globalAuth.globalLogin(loginDetails?.username, encryptedPassword.toString(), fcmToken, deviceId, loginflag, isSso, async (res, data) => {
+            globalAuth.globalLogin(username, encryptedPassword.toString(), fcmToken, deviceId, loginflag, isSso, async (res, data) => {
                 // console.log('global loginUser---->', data, res);
                 console.log('global loginUser---->', data?.data?.Message);
 
@@ -207,6 +259,7 @@ const LoginFunctional = ({}) => {
 
                     AsyncStorage.setItem('userDetails', JSON.stringify(data?.data));
                     data?.data?.Token && (await setProfileCall(data?.data)); // navigate to home
+                    await AsyncStorage.setItem('IsMultiOperation', '1');
                     handleGlobalLogin(data?.data);
                     handleServerURL(data?.data);
                 } else {
@@ -222,6 +275,23 @@ const LoginFunctional = ({}) => {
             handleInputChange('loggingIn', false);
             showErrorMessage('Something went wrong!!');
         }
+    };
+    const handleRegisterFcmToken = async icUserData => {
+        const APIURL = await localStorage.getData(LOCAL_STORAGE_VARIABLES.IC_API_URL);
+        const deviceId = await AsyncStorage.getItem('deviceid');
+        const fcmToken = await fetchFCMToken();
+        console.log('🚀 ~ file: login-functional.js:144 ~ handleRegisterFcmToken ~ fcmToken', fcmToken, deviceId, icUserData);
+        const tokenPayload = {
+            UserId: icUserData?.UserId,
+            SiteId: icUserData?.Siteid,
+            Token: fcmToken,
+            DeviceId: deviceId,
+            DeviceType: Platform.OS,
+        };
+        console.log('🚀 ~ file: login-functional.js:146 ~ handleRegisterFcmToken ~ tokenPayload', tokenPayload, icUserData);
+        const fcmRegister = await postAPI(`${APIURL}${ApiUrl.IC_FCM_REGISTER}`, tokenPayload);
+        console.log('FCM REGISTER RESPONSE--->', fcmRegister);
+        return fcmRegister;
     };
 
     // Logout stores this user's recently viewed items under their own key; bring
@@ -275,6 +345,7 @@ const LoginFunctional = ({}) => {
         } catch (error) {
             console.error('Fetch Error:', error);
         }
+        await handleRegisterFcmToken(data?.Data?.[0]);
         localStorage.storeData(LOCAL_STORAGE_VARIABLES.Token, data?.Token);
         localStorage.storeData(LOCAL_STORAGE_VARIABLES.UserId, data?.Data[0]?.UserId);
         localStorage.storeData(LOCAL_STORAGE_VARIABLES.UserFullName, data?.Data[0]?.FullName);
@@ -308,6 +379,10 @@ const LoginFunctional = ({}) => {
                 navigation,
                 isRegistered,
                 loginLogo: icLoginlogo,
+                ssoConfigs,
+                loginWithSSO,
+                selectedLoginType,
+                setSelectedLoginType,
             }}
         />
     );

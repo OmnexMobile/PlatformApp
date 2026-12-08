@@ -62,6 +62,8 @@ const HomeDashboard = () => {
 
     const localAuditList = useSelector(state => state?.audits?.audits ?? EMPTY_AUDIT_LIST);
     const recentAuditsRaw = useSelector(state => state?.audits?.recentAudits ?? EMPTY_AUDIT_LIST);
+    const { icUserData } = useSelector(state => state?.inspection);
+    
 
     const {
         todayList,
@@ -211,12 +213,11 @@ const HomeDashboard = () => {
         };
         fetchData();
     }, [currentName]);
-
     useLayoutEffect(() => {
         const fetchICList = async () => {
-            if (accessToken && siteId && userId && isFocused) {
-                await getICList(userId, siteId);
-                const settings = await getICSettingsData(userId, siteId);
+            if (accessToken && icUserData && isFocused) {
+                await getICList(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
+                const settings = await getICSettingsData(icUserData?.userData?.UserId, icUserData?.userData?.Siteid);
                 dispatch({
                     type: 'IC_SETTINGS',
                     icSettings: settings || {},
@@ -224,7 +225,7 @@ const HomeDashboard = () => {
             }
         };
         fetchICList();
-    }, [accessToken, siteId, userId, isFocused]);
+    }, [accessToken, icUserData, isFocused]);
 
     useEffect(() => {
         setTodaysActivityPS(todayList?.data || []);
