@@ -18,6 +18,7 @@ const DropdownComponent = ({
     labelStyle = {},
     selectedTextStyle = {},
     placeholderStyle = {},
+    controlStyle,
     dropdownContainerStyle = {},
     editable = true,
     search = false,
@@ -51,7 +52,7 @@ const DropdownComponent = ({
             </View>
             <Dropdown
                 ref={dropdownRef}
-                style={[styles.dropdown, error ? styles.dropdownError : null]}
+                style={[styles.dropdown, controlStyle, error ? styles.dropdownError : null]}
                 placeholderStyle={[styles.placeholderStyle, placeholderStyle]}
                 selectedTextStyle={[styles.selectedTextStyle, { color: COLORS.themeBlack }, selectedTextStyle]}
                 inputSearchStyle={styles.inputSearchStyle}

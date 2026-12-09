@@ -4,9 +4,7 @@ import {
     Text,
     Image,
     TouchableOpacity,
-    Dimensions,
     ScrollView,
-    TextInput,
     FlatList,
     Platform,
     StyleSheet,
@@ -43,9 +41,11 @@ import FileViewer from 'react-native-file-viewer';
 import constant from '../constants/AppConstants';
 // import ImagePicker from 'react-native-image-picker';
 import { ROUTES } from 'constants/app-constant';
-import { SPACING } from 'constants/theme-constants';
+import { COLORS } from 'constants/theme-constants';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import GlobalHeader from 'components/GlobalHeader';
-import { getCreateNcValidationErrors } from '../helpers/createNcFormSnapshot';
+import { getCreateNcValidationErrors, resolveFailureCategory } from '../helpers/createNcFormSnapshot';
+import { getRequestedByChoices, resolveRequestedBy } from '../helpers/createNcRequestedBy';
 import InputComponent from 'components/input-component';
 import DropdownComponent from 'components/dropdown';
 import AttachmentSelectionModal from 'components/attachment-selection-modal';
@@ -60,7 +60,160 @@ import {
     teardownExitGuard,
 } from '../helpers/createNcExitGuard';
 
-let Window = Dimensions.get('window');
+const formSafeAreaEdges = ['left', 'right', 'bottom'];
+const maxFormWidth = 680;
+const horizontalPadding = 16;
+const fieldSpacing = 16;
+const controlHeight = 44;
+
+const layout = StyleSheet.create({
+    form: {
+        width: '100%',
+        maxWidth: maxFormWidth,
+        alignSelf: 'center',
+        paddingHorizontal: horizontalPadding,
+        paddingTop: 8,
+        paddingBottom: fieldSpacing,
+    },
+    field: {
+        marginBottom: fieldSpacing,
+    },
+    inputContainer: {
+        marginLeft: 0,
+        marginBottom: fieldSpacing,
+        borderBottomWidth: 1,
+    },
+    dropdownContainer: {
+        padding: 0,
+        marginBottom: fieldSpacing,
+    },
+    label: {
+        fontSize: Fonts.size.medium,
+        fontFamily: 'OpenSans-Bold',
+        color: '#1A1A1A',
+        flexShrink: 1,
+    },
+    labelWithAction: {
+        marginEnd: controlHeight,
+    },
+    errorLabel: {
+        color: COLORS.ERROR,
+    },
+    value: {
+        fontSize: Fonts.size.mediump,
+        fontFamily: 'OpenSans-Regular',
+        color: '#1A1A1A',
+    },
+    placeholder: {
+        fontSize: Fonts.size.mediump,
+        color: '#666666',
+    },
+    input: {
+        minHeight: controlHeight,
+        paddingHorizontal: 0,
+        paddingVertical: 8,
+        textAlignVertical: 'top',
+    },
+    control: {
+        minHeight: controlHeight,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderColor: COLORS.whiteGrey,
+    },
+    dropdownControl: {
+        minHeight: controlHeight,
+        paddingVertical: 8,
+    },
+    invalidControl: {
+        borderColor: COLORS.ERROR,
+    },
+    chips: {
+        maxWidth: '100%',
+    },
+    previewRow: {
+        minHeight: controlHeight,
+        flexDirection: 'row',
+        alignItems: 'center',
+        columnGap: 12,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderColor: COLORS.whiteGrey,
+    },
+    previewValue: {
+        flex: 1,
+    },
+    clearFailure: {
+        position: 'absolute',
+        top: -8,
+        end: 0,
+        zIndex: 1,
+        width: controlHeight,
+        height: controlHeight,
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+    },
+    processOptions: {
+        marginTop: 8,
+        rowGap: 8,
+    },
+    processRadio: {
+        flexWrap: 'wrap',
+        rowGap: 8,
+    },
+    footer: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 8,
+        minHeight: 64,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderColor: COLORS.whiteGrey,
+    },
+    footerRow: {
+        width: '100%',
+        maxWidth: maxFormWidth,
+        flexDirection: 'row',
+        columnGap: 8,
+        paddingHorizontal: horizontalPadding,
+    },
+    footerButton: {
+        flex: 1,
+        minWidth: 0,
+        width: 'auto',
+        minHeight: 48,
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+    },
+    footerText: {
+        textAlign: 'center',
+        paddingTop: 2,
+    },
+});
+
+const formInputProps = {
+    containerStyle: layout.inputContainer,
+    labelStyle: layout.label,
+    inputStyle: [layout.value, layout.input],
+    placeholderTextColor: '#666666',
+};
+
+const formDropdownProps = {
+    containerStyle: layout.dropdownContainer,
+    controlStyle: layout.dropdownControl,
+    labelStyle: layout.label,
+    selectedTextStyle: layout.value,
+    placeholderStyle: layout.placeholder,
+};
+
+const selectColors = {
+    selectToggleTextColor: '#1A1A1A',
+};
+
+const getSelectStyles = invalid => ({
+    selectToggle: [layout.control, invalid && layout.invalidControl],
+    selectToggleText: layout.value,
+    chipContainer: layout.chips,
+});
+
 let timer = null;
 var RNFS = require('react-native-fs');
 const _ = require('underscore');
@@ -1929,11 +2082,6 @@ class CreateNC extends Component {
         for (var i = 0; i < this.state.ncData.selectedItemsProcess.length; i++) {
             processListIntArr.push(parseInt(this.state.ncData.selectedItemsProcess[i]));
         }
-        const savedRequestedBy = this.state.ncData.requestDrop;
-        const requestedBySelection =
-            this.state.UserArr.find(item => String(item.id) === String(savedRequestedBy)) ||
-            this.state.RequestArr.find(item => String(item.id) === String(savedRequestedBy)) ||
-            (savedRequestedBy && typeof savedRequestedBy === 'object' ? savedRequestedBy : undefined);
         this.setState(
             {
                 selectedItems: this.state.ncData.selectedItems,
@@ -1942,10 +2090,10 @@ class CreateNC extends Component {
                 NCcategoryt: this.state.ncData.categoryDrop,
                 NCrequestby: this.state.ncData.requestDrop,
                 NCdept: this.state.ncData.deptDrop,
-                NCFailure: this.state.ncData.failureDrop,
+                NCFailure: resolveFailureCategory(this.state.ncData.failureDrop, this.state.FailureCategory),
                 nonconfirmityText: this.state.ncData.NonConfirmity,
                 ResponsibilityUser: this.state.ncData.selectedItemsResponse,
-                NCresponsible: requestedBySelection,
+                NCresponsible: resolveRequestedBy(this.state.ncData.requestDrop, this.state.RequestArr, this.state.UserArr),
                 ofitext: this.state.ncData.ofitext,
                 fileName: this.state.ncData.filename,
                 fileData: this.state.ncData.filedata,
@@ -2077,7 +2225,11 @@ class CreateNC extends Component {
         }
         if (Data.FailureCategory) {
             for (var i = 0; i < Data.FailureCategory.length; i++) {
-                FailureCategory.push(Data.FailureCategory[i]);
+                const category = Data.FailureCategory[i];
+                FailureCategory.push({
+                    label: category.FailureCategoryName || category.value,
+                    value: category.FailureCategoryId || category.id,
+                });
             }
         }
 
@@ -2158,13 +2310,9 @@ class CreateNC extends Component {
         // stored in `ncData.requestDrop`.
         const requestSource = this.state.NCrequestby || (this.state.ncData ? this.state.ncData.requestDrop : undefined);
         const resolvedRequest = resolveOption(requestSource, RequestArr);
-        const requestedBySource = this.state.NCresponsible ?? this.state.ncData?.requestDrop;
-        const requestedById = requestedBySource && typeof requestedBySource === 'object'
-            ? requestedBySource.id ?? requestedBySource.value
-            : requestedBySource;
-        const defaultUserId = this.state.requestDropdown?.[0]?.id ?? this.props.data.audits.userId;
-        const isAutoFilledRequestedBy = defaultUserId != null && String(requestedById) === String(defaultUserId);
-        const resolvedRequestedBy = isAutoFilledRequestedBy ? undefined : resolveOption(requestedBySource, RequestArr);
+        const requestedBy = resolveRequestedBy(this.state.NCresponsible ?? this.state.ncData?.requestDrop, RequestArr, UserArr);
+        const failureCategory = resolveFailureCategory(this.state.NCFailure, FailureCategory);
+        const shouldDefaultFailure = this.state.FailureCategory.length === 0 && this.state.NCFailure == null;
 
         this.setState(
             {
@@ -2179,7 +2327,8 @@ class CreateNC extends Component {
                 NCcategoryt: resolvedCategoryWithDefault,
                 NCdept: resolvedDept,
                 NCrequestby: resolvedRequest,
-                NCresponsible: resolvedRequestedBy,
+                NCresponsible: requestedBy,
+                NCFailure: failureCategory ?? (shouldDefaultFailure ? FailureCategory[0] : undefined),
             },
 
             () => {
@@ -3183,29 +3332,14 @@ class CreateNC extends Component {
         const category = this.state.categoryArr;
         const department = this.state.departArr;
         const request = this.state.UserArr;
-        const user = this.state.RequestArr;
+        const { NCresponsible, RequestArr } = this.state;
+        const requestByChoices = getRequestedByChoices(RequestArr, NCresponsible);
+        const requestByOptions = requestByChoices.map(item => ({ label: item.value, value: item.id }));
         const FailureCategory = this.state.FailureCategory;
         const categoryOptions = category?.map(item => ({
             label: item?.value,
             value: item?.id,
         }));
-        const requestByOptions = user?.map(item => ({
-            label: item?.value,
-            value: item?.id,
-        }));
-        const failureOptions = FailureCategory?.map(obj => ({
-            label: obj?.FailureCategoryName || obj?.value,
-            value: obj?.FailureCategoryId || obj?.id,
-        }));
-        //console.log('ncDATRA', this.state.ncData);
-        //console.log('ofidata', this.props.navigation);
-        const array = this.state.FailureCategory?.map(obj => ({
-            label: obj?.FailureCategoryName,
-
-            value: obj?.FailureCategoryId,
-        }));
-        //console.log('Failcat', array);
-        //console.log(this.state.clausedata, 'marcclause');
         const items = [
             {
                 name: strings.ClausesL,
@@ -3253,7 +3387,7 @@ class CreateNC extends Component {
         const pageTitle = isNC ? `${isEdit ? strings.Edit : strings.Upload} NC` : `${isEdit ? strings.Edit : strings.Upload} OFI`;
 
         return (
-            <View style={styles.wrapper}>
+            <SafeAreaView edges={formSafeAreaEdges} style={styles.wrapper}>
                 <OfflineNotice />
                 <GlobalHeader
                     title={this.state.PageLoader === false ? pageTitle : ''}
@@ -3263,503 +3397,307 @@ class CreateNC extends Component {
                     containerStyle={{ backgroundColor: 'transparent', borderBottomWidth: 0 }}
                 />
                 {this.state.PageLoader === false ? (
-                    <KeyboardAwareScrollView extraHeight={125}>
-                        <View style={styles.auditPageBody}>
-                            <ScrollView showsVerticalScrollIndicator={false}>
-                                <View style={{ marginBottom: 50 }}>
-                                    <View style={styles.div1}>
-                                        {this.state.RouteParam === 'NC' ? (
-                                            <View style={styles.input02}>
-                                                <InputComponent
-                                                    name="nonconfirmityText"
-                                                    error={!!fieldErrors.nonconfirmityText}
-                                                    label={strings.Non_confirmityL}
-                                                    placeholder={strings.Non_confirmityL}
-                                                    defaultValue={this.state.nonconfirmityText}
-                                                    multiline
-                                                    required
-                                                    onChangeText={(name, text) => this.setState({ nonconfirmityText: text })}
-                                                />
-                                            </View>
-                                        ) : (
-                                            <View style={styles.input02}>
-                                                {/* <View style={styles.check}>
-                                                    <Icon style={{ left: 10, display: 'none' }} name="asterisk" size={8} color="red" />
-                                                </View> */}
-                                                <InputComponent
-                                                    name="ofitext"
-                                                    error={!!fieldErrors.ofitext}
-                                                    label={strings.Opportunity_ApproachL}
-                                                    required
-                                                    placeholder={strings.Opportunity_ApproachL}
-                                                    defaultValue={this.state.ofitext}
-                                                    multiline
-                                                    onChangeText={(name, text) => {
-                                                        this.setState(
-                                                            {
-                                                                ofitext: text,
-                                                            },
-                                                            () => {
-                                                                this.isCheck3 = true;
-                                                            },
-                                                        );
-                                                    }}
-                                                />
-                                            </View>
-                                        )}
-                                        {/* <View style={styles.check}>
-                                            <Icon style={{ left: 6, top: 5 }} name="asterisk" size={8} color="red" />
-                                        </View> */}
-                                    </View>
-                                    <View style={styles.div1}>
-                                        {this.state.RouteParam === 'NC' ? (
-                                            <View style={styles.input02}>
-                                                <InputComponent
-                                                    name="objEvidence"
-                                                    error={!!fieldErrors.objEvidence}
-                                                    label={strings.Objective_Evidence}
-                                                    placeholder={strings.Objective_Evidence}
-                                                    defaultValue={radioValue === 15 ? 'N/A' : this.state.objEvidence}
-                                                    multiline
-                                                    onChangeText={(name, text) => {
-                                                        this.setState({ objEvidence: text }, () => {
-                                                            this.isCheck5 = true;
-                                                        });
-                                                    }}
-                                                />
-                                            </View>
-                                        ) : (
-                                            <View style={styles.input02}>
-                                                {/* <View style={styles.check}>
-                                                    <Icon style={{ left: 10, display: 'none' }} name="asterisk" size={8} color="red" />
-                                                </View> */}
-                                                <InputComponent
-                                                    name="objEvidence"
-                                                    error={!!fieldErrors.objEvidence}
-                                                    label={strings.Objective_Evidence}
-                                                    placeholder={strings.Objective_Evidence}
-                                                    defaultValue={this.state.objEvidence}
-                                                    multiline
-                                                    onChangeText={(name, text) => {
-                                                        this.setState({ objEvidence: text });
-                                                    }}
-                                                />
-                                            </View>
-                                        )}
+                    <KeyboardAwareScrollView
+                        style={styles.flexOne}
+                        contentContainerStyle={layout.form}
+                        extraHeight={16}
+                        keyboardShouldPersistTaps="handled">
+                        {this.state.RouteParam === 'NC' ? (
+                            <InputComponent
+                                {...formInputProps}
+                                name="nonconfirmityText"
+                                error={!!fieldErrors.nonconfirmityText}
+                                label={strings.Non_confirmityL}
+                                placeholder={strings.Non_confirmityL}
+                                defaultValue={this.state.nonconfirmityText}
+                                multiline
+                                required
+                                onChangeText={(name, text) => this.setState({ nonconfirmityText: text })}
+                            />
+                        ) : (
+                            <InputComponent
+                                {...formInputProps}
+                                name="ofitext"
+                                error={!!fieldErrors.ofitext}
+                                label={strings.Opportunity_ApproachL}
+                                required
+                                placeholder={strings.Opportunity_ApproachL}
+                                defaultValue={this.state.ofitext}
+                                multiline
+                                onChangeText={(name, text) => {
+                                    this.setState(
+                                        {
+                                            ofitext: text,
+                                        },
+                                        () => {
+                                            this.isCheck3 = true;
+                                        },
+                                    );
+                                }}
+                            />
+                        )}
+                        {this.state.RouteParam === 'NC' ? (
+                            <InputComponent
+                                {...formInputProps}
+                                name="objEvidence"
+                                error={!!fieldErrors.objEvidence}
+                                label={strings.Objective_Evidence}
+                                placeholder={strings.Objective_Evidence}
+                                defaultValue={radioValue === 15 ? 'N/A' : this.state.objEvidence}
+                                multiline
+                                onChangeText={(name, text) => {
+                                    this.setState({ objEvidence: text }, () => {
+                                        this.isCheck5 = true;
+                                    });
+                                }}
+                            />
+                        ) : (
+                            <InputComponent
+                                {...formInputProps}
+                                name="objEvidence"
+                                error={!!fieldErrors.objEvidence}
+                                label={strings.Objective_Evidence}
+                                placeholder={strings.Objective_Evidence}
+                                defaultValue={this.state.objEvidence}
+                                multiline
+                                onChangeText={(name, text) => {
+                                    this.setState({ objEvidence: text });
+                                }}
+                            />
+                        )}
 
-                                        {/* <View style={styles.check}>
-                                            {this.props.data.audits.smdata !== 2 &&
-                                            this.props.data.audits.smdata !== 3 &&
-                                            !(this.state.RouteParam === 'NC' && this.state.type === 'EDIT') ? (
-                                                <Icon style={{ left: 6, top: 5 }} name="asterisk" size={8} color="red" />
-                                            ) : null}
-                                        </View> */}
-                                    </View>
-                                    <View style={styles.input02}>
-                                        <Text
-                                            style={{
-                                                marginLeft: 10,
-                                                color: fieldErrors.selectedItems ? 'red' : '#000000',
-                                            }}>
-                                            {strings.ClausesL}
-                                            {this.state.RouteParam === 'NC' && Number(this.state.clauseMandatory) === 1 && !this.state.isLPA ? (
-                                                <Text style={{ color: fieldErrors.selectedItems ? 'red' : '#E53935' }}> *</Text>
-                                            ) : null}
-                                        </Text>
-                                    </View>
-                                    <View style={styles.div2}>
-                                        <View style={styles.inputhigh}>
-                                            <View>
-                                                <SectionedMultiSelect
-                                                    IconRenderer={this.icon}
-                                                    ref={clauseListField => (this.clauseListField = clauseListField)}
-                                                    items={items}
-                                                    uniqueKey="id"
-                                                    subKey="children"
-                                                    single
-                                                    selectText={strings.SelectClauses}
-                                                    baseColor={!fieldErrors.selectedItems ? '#A6A6A6' : 'red'}
-                                                    textColor={!fieldErrors.selectedItems ? '#A6A6A6' : 'red'}
-                                                    showDropDowns={true}
-                                                    readOnlyHeadings={true}
-                                                    onSelectedItemsChange={this.onSelectedItemsChange}
-                                                    selectedItems={this.state.selectedItems}
-                                                    expandDropDowns={true}
-                                                    // alwaysShowSelectText={true}
-                                                    placeholderTextColor="#A6A6A6"
-                                                    itemNumberOfLines={3}
-                                                    selectLabelNumberOfLines={3}
-                                                    styles={{
-                                                        selectToggle: {
-                                                            marginHorizontal: 10,
-                                                            paddingHorizontal: 0,
-                                                            borderWidth: fieldErrors.selectedItems ? 1 : 0,
-                                                            borderColor: fieldErrors.selectedItems ? 'red' : 'transparent',
-                                                        },
-                                                        chipText: {
-                                                            maxWidth: Dimensions.get('screen').width - 90,
-                                                        },
-                                                    }}
-                                                    colors={{
-                                                        text: '#A6A6A6',
-                                                        subText: '#A6A6A6',
-                                                        selectToggleTextColor: !fieldErrors.selectedItems ? '#A6A6A6' : 'red',
-                                                    }}
-                                                />
-                                            </View>
-                                        </View>
-                                    </View>
-                                    <View style={[styles.div01, { paddingHorizontal: 10 }]}>
-                                        <View style={styles.standardRequirementHeader}>
-                                            <Text
-                                                style={{
-                                                    color: '#A6A6A6',
-                                                    fontSize: Fonts.size.regular,
-                                                    fontFamily: 'OpenSans-Regular',
-                                                }}>
-                                                {strings.StandardRequirementsL}
-                                            </Text>
-                                            <TouchableOpacity onPress={() => this.setState({ NCtxtFlag: false, isVisible: true })}>
-                                                <Icon name="eye" size={20} color="#000000" />
-                                            </TouchableOpacity>
-                                        </View>
-                                        <View style={styles.input002} onPress={() => this.setState({ isVisible: true })}>
-                                            <View style={{ flexDirection: 'row' }}>
-                                                <TextInput
-                                                    multiline={true}
-                                                    placeholder={strings.StandardRequirementsL}
-                                                    placeholderTextColor={this.state.underline2 == true ? 'red' : '#A6A6A6'}
-                                                    textColor="#747474"
-                                                    numberOfLines={1}
-                                                    value={
-                                                        this.state.displayData
-                                                            ? this.state.displayData.length > 40
-                                                                ? this.state.displayData.substring(0, 40) + '...'
-                                                                : this.state.displayData
-                                                            : ''
-                                                    }
-                                                    editable={false}
-                                                    onFocus={() => this.setState({ isVisible: true })}
-                                                />
-                                            </View>
-                                        </View>
-                                        <View style={this.state.RouteParam == 'OFI' || this.state.isLPA ? { display: 'none' } : styles.check}></View>
-                                    </View>
-                                    <View style={styles.div1}>
-                                        <View style={{ flex: 1 }}>
-                                            <DropdownComponent
-                                                label={
-                                                    this.state.RouteParam === 'NC' ? 'NC' + ' ' + strings.CategoryL : 'OFI' + ' ' + strings.CategoryL
-                                                }
-                                                containerStyle={{ marginLeft: 10, padding: 0, paddingBottom: 0, marginBottom: 10 }}
-                                                required
-                                                data={categoryOptions}
-                                                error={!!fieldErrors.NCcategoryt}
-                                                value={this.state.NCcategoryt?.id || this.state.NCcategoryt?.value || null}
-                                                onChange={value => {
-                                                    const selected = this.state.categoryArr?.find(item => item.id === value) || null;
-                                                    this.isCheckCategory = !!selected;
-                                                    this.setState({ NCcategoryt: selected });
-                                                }}
-                                            />
-                                        </View>
-                                    </View>
-                                    <View style={styles.div1}>
-                                        <View style={{ flex: 1 }}>
-                                            <DropdownComponent
-                                                label={strings.RequestedL}
-                                                containerStyle={{ marginLeft: 10, padding: 0, paddingBottom: 0, marginBottom: 10 }}
-                                                required
-                                                error={!!fieldErrors.NCresponsible}
-                                                data={requestByOptions}
-                                                value={this.state.NCresponsible?.id || this.state.NCresponsible?.value || null}
-                                                onChange={value => {
-                                                    const selected =
-                                                        this.state.RequestArr?.find(item => item.id === value) ||
-                                                        this.state.UserArr?.find(item => item.id === value) ||
-                                                        null;
-                                                    this.isCheckUser = !!selected;
-                                                    this.setState({ NCresponsible: selected }, () => {
-                                                        console.log('ncc---->', this.state.NCresponsible);
-                                                    });
-                                                }}
-                                            />
-                                        </View>
-                                    </View>
-                                    <View style={styles.div1}>
-                                        <View style={{ flex: 1, position: 'relative' }}>
-                                            {this.state.NCFailure && (
-                                                <TouchableOpacity
-                                                    onPress={() => this.setState({ NCFailure: undefined })}
-                                                    style={{
-                                                        position: 'absolute',
-                                                        top: -6,
-                                                        right: 10,
-                                                        zIndex: 20,
-                                                    }}>
-                                                    <Icon name="delete" size={20} color="black" />
-                                                </TouchableOpacity>
-                                            )}
-                                            <DropdownComponent
-                                                label={strings.FailureCategory}
-                                                containerStyle={{ marginLeft: 10, padding: 0, paddingBottom: 0, marginBottom: 10 }}
-                                                required
-                                                data={failureOptions}
-                                                error={!!fieldErrors.NCFailure}
-                                                value={
-                                                    this.state.NCFailure?.id ||
-                                                    this.state.NCFailure?.FailureCategoryId ||
-                                                    failureOptions?.[0]?.value ||
-                                                    null
-                                                }
-                                                onChange={value => {
-                                                    const selected =
-                                                        this.state.FailureCategory?.find(item => (item.id || item.FailureCategoryId) === value) ||
-                                                        null;
-                                                    this.isCheckFailure = !!selected;
-                                                    this.setState({ NCFailure: selected });
-                                                }}
-                                            />
-                                        </View>
-                                    </View>
-                                    <View style={styles.div2}>
-                                        <View style={styles.inputhigh}>
-                                            <View>
-                                                <Text style={{ marginLeft: 10, color: fieldErrors.selectedItemsResponse ? 'red' : '#1A1A1A' }}>
-                                                    {strings.ResponsibilityL} <Text style={{ color: 'red' }}>*</Text>
-                                                </Text>
-                                                <SectionedMultiSelect
-                                                    IconRenderer={this.icon}
-                                                    items={itemsResponse}
-                                                    uniqueKey="id"
-                                                    subKey="children"
-                                                    displayKey="value"
-                                                    showDropDowns={true}
-                                                    readOnlyHeadings={true}
-                                                    onSelectedItemsChange={selectedItems => {
-                                                        const { UserArr } = this.state;
-                                                        const updatedUserArr = UserArr.map(user => ({
-                                                            ...user,
-                                                            selection: selectedItems.includes(user.id) ? selectedItems.includes(user.id) : 'False',
-                                                        }));
-
-                                                        // Update the state when items are selected
-                                                        this.setState({ selectedItemsResponse: selectedItems, UserArr: updatedUserArr }, () => {
-                                                            //console.log('Updated selectedItemsResponse:', this.state.selectedItemsResponse);
-                                                        });
-                                                    }}
-                                                    selectedItems={this.state.selectedItemsResponse}
-                                                    expandDropDowns={true}
-                                                    single={true}
-                                                    styles={{
-                                                        selectToggle: {
-                                                            marginHorizontal: 10,
-                                                            paddingHorizontal: 0,
-                                                            borderWidth: fieldErrors.selectedItemsResponse ? 1 : 0,
-                                                            borderColor: fieldErrors.selectedItemsResponse ? 'red' : 'transparent',
-                                                        },
-                                                        selectedItem: {
-                                                            backgroundColor: '#f0f8ff',
-                                                            padding: 5,
-                                                        },
-                                                        chipText: {
-                                                            maxWidth: '80%',
-                                                        },
-                                                    }}
-                                                />
-                                            </View>
-                                            {/* <View style={styles.check}>
-                                                <Icon style={{ left: 5 }} name="asterisk" size={8} color="red" />
-                                            </View> */}
-                                        </View>
-                                    </View>
-
-                                    <View style={styles.div2}>
-                                        <View style={styles.inputhigh}>
-                                            <View>
-                                                {this.state.selectedItemsProcess ? (
-                                                    <SectionedMultiSelect //single={multiprocess == "1" ? true : false}
-                                                        IconRenderer={this.icon}
-                                                        ref={processListField => (this.processListField = processListField)}
-                                                        items={itemsProcess}
-                                                        uniqueKey="id"
-                                                        subKey="children"
-                                                        selectText={this.state.processdata.length > 0 ? strings.ProcessL : 'No process(s) found'}
-                                                        //alwaysShowSelectText={multiprocess == "1" ? false : true}
-                                                        renderSelectText={() => (
-                                                            <Text style={{ flex: 1, marginLeft: 10, color: fieldErrors.selectedItemsProcess ? 'red' : '#1A1A1A' }}>
-                                                                {strings.ProcessL} <Text style={{ color: 'red' }}>*</Text>
-                                                            </Text>
-                                                        )}
-                                                        selectToggleIconComponent={
-                                                            <Icon name="chevron-down" size={20} color="grey" style={{ marginRight: -10 }} />
-                                                        }
-                                                        baseColor={!fieldErrors.selectedItemsProcess ? '#A6A6A6' : 'red'}
-                                                        textColor={!fieldErrors.selectedItemsProcess ? '#A6A6A6' : 'red'}
-                                                        showDropDowns={true}
-                                                        readOnlyHeadings={true}
-                                                        selectedIconComponent={
-                                                            <Icon
-                                                                name="check"
-                                                                size={18}
-                                                                style={{
-                                                                    color: '#4caf50',
-                                                                    paddingLeft: 10,
-                                                                }}
-                                                            />
-                                                        }
-                                                        onSelectedItemsChange={this.onSelectedItemsProcessChange}
-                                                        selectedItems={this.state.selectedItemsProcess}
-                                                        expandDropDowns={true}
-                                                        //  alwaysShowSelectText={true}
-                                                        placeholderTextColor="#A6A6A6"
-                                                        itemNumberOfLines={3}
-                                                        selectLabelNumberOfLines={3}
-                                                        styles={{
-                                                            selectToggle: {  },
-                                                            chipText: {
-                                                                maxWidth: Dimensions.get('screen').width - 90,
-                                                            },
-                                                        }}
-                                                        colors={{
-                                                            text: '#A6A6A6',
-                                                            subText: '#A6A6A6',
-                                                            selectToggleTextColor: fieldErrors.selectedItemsProcess ? 'red' : '#A6A6A6',
-                                                        }}
-                                                    />
-                                                ) : null}
-
-                                                <View style={{ paddingLeft: 10, flexDirection: 'column' }}>
-                                                    <Text
-                                                        style={{
-                                                            paddingBottom: 5,
-                                                            margin: 0,
-                                                            marginTop: 20,
-                                                            fontSize: Fonts.size.medium,
-                                                            color: '#A6A6A6',
-                                                            fontFamily: 'OpenSans-Regular',
-                                                        }}>
-                                                        {strings.ProcessAll}
-                                                    </Text>
-                                                    <RadioForm
-                                                        ref={processRadioField => (this.processRadioField = processRadioField)}
-                                                        radio_props={radio_values}
-                                                        initial={0}
-                                                        onPress={(value, index) => {
-                                                            //console.log(index, 'valueindex');
-                                                            this.setState(
-                                                                {
-                                                                    ProcessType: value,
-                                                                },
-                                                                () => {
-                                                                    this.setProcessList(1);
-                                                                },
-                                                            );
-                                                        }}
-                                                        formHorizontal={true}
-                                                        labelHorizontal={true}
-                                                        buttonSize={15}
-                                                        labelStyle={{ color: 'black', paddingRight: 12 }}
-                                                    />
-                                                </View>
-                                            </View>
-                                        </View>
-                                    </View>
-                                    <View style={[styles.div1, { display: 'none' }]}>
-                                        <View style={styles.input07}>
-                                            <DropdownComponent label={strings.Auditee_Approach} data={[]} value={null} editable={false} />
-                                        </View>
-                                    </View>
-                                    <View style={styles.div1}>
-                                        {this.state.RouteParam === 'NC' ? (
-                                            <View style={styles.input02}>
-                                                {/* {this.state.documentRef &&
-                        this.props.data.audits.smdata != 2 &&
-                        this.props.data.audits.smdata != 3 ? ( */}
-                                                <InputComponent
-                                                    name="documentRef"
-                                                    label={strings.Document_reference}
-                                                    placeholder={strings.Document_reference}
-                                                    defaultValue={radioValue === 15 ? 'N/A' : this.state.documentRef}
-                                                    multiline
-                                                    onChangeText={(name, text) => {
-                                                        this.setState({ documentRef: text }, () => {
-                                                            this.isCheck5 = true;
-                                                        });
-                                                    }}
-                                                />
-                                            </View>
-                                        ) : (
-                                            <View style={styles.input02}>
-                                                {/* <View style={styles.check}>
-                                                    {this.props.data.audits.smdata != 2 && this.props.data.audits.smdata != 3 ? (
-                                                        <Icon style={{ left: 10, display: 'none' }} name="asterisk" size={8} color="red" />
-                                                    ) : null}
-                                                </View> */}
-
-                                                <InputComponent
-                                                    name="documentRef"
-                                                    label={strings.Document_reference}
-                                                    placeholder={strings.Document_reference}
-                                                    defaultValue={this.state.documentRef}
-                                                    multiline
-                                                    onChangeText={(name, text) => {
-                                                        this.setState({ documentRef: text });
-                                                    }}
-                                                />
-                                            </View>
-                                        )}
-
-                                        {/* <View style={styles.check}>
-                                            {this.state.RouteParam === 'NC' &&
-                                            this.props.data.audits.smdata != 2 &&
-                                            this.props.data.audits.smdata != 3 &&
-                                            !(this.state.RouteParam === 'NC' && this.state.type === 'EDIT') ? (
-                                                <Icon style={{ left: 6, top: 5 }} name="asterisk" size={8} color="red" />
-                                            ) : null}
-                                        </View> */}
-                                    </View>
-
-                                    <View style={[styles.div1, { marginTop: 8 }]}>
-                                        <Text
-                                            style={{
-                                                fontSize: Fonts.size.regular,
-                                                color: '#A6A6A6',
-                                                marginLeft: 10,
-                                                fontFamily: 'OpenSans-Regular',
-                                            }}>
-                                            {strings.Attach_EvidenceL}
-                                        </Text>
-                                        <TouchableOpacity
-                                            onPress={() =>
-                                                this.setState({ AttachModal: true }, () => {
-                                                    //console.log('opoened');
-                                                })
-                                            }
-                                            ref={evidenceField => (this.evidenceField = evidenceField)}
-                                            style={{
-                                                position: 'absolute',
-                                                right: 10,
-                                                top: 0,
-                                                padding: 4,
-                                            }}>
-                                            <ResponsiveImage initWidth="24" initHeight="22" source={Images.AttachIcon} />
-                                        </TouchableOpacity>
-                                    </View>
-                                    {this.state.fileArrayList != null && this.state.fileArrayList.length > 0 ? (
-                                        <View style={{ flex: 1 }}>
-                                            <FlatList
-                                                data={this.state.fileArrayList}
-                                                renderItem={this.renderItem}
-                                                keyExtractor={item => item.id}
-                                                horizontal={true} // Display images horizontally
-                                                style={{ marginTop: 10 }}
-                                            />
-                                        </View>
-                                    ) : null}
-                                </View>
-                            </ScrollView>
+                        <View style={layout.field}>
+                            <Text style={[layout.label, fieldErrors.selectedItems && layout.errorLabel]}>
+                                {strings.ClausesL}
+                                {this.state.RouteParam === 'NC' && Number(this.state.clauseMandatory) === 1 && !this.state.isLPA ? (
+                                    <Text style={layout.errorLabel}> *</Text>
+                                ) : null}
+                            </Text>
+                            <SectionedMultiSelect
+                                IconRenderer={this.icon}
+                                ref={clauseListField => (this.clauseListField = clauseListField)}
+                                items={items}
+                                uniqueKey="id"
+                                subKey="children"
+                                single
+                                selectText={strings.SelectClauses}
+                                showDropDowns={true}
+                                readOnlyHeadings={true}
+                                onSelectedItemsChange={this.onSelectedItemsChange}
+                                selectedItems={this.state.selectedItems}
+                                expandDropDowns={true}
+                                placeholderTextColor="#A6A6A6"
+                                itemNumberOfLines={3}
+                                selectLabelNumberOfLines={3}
+                                styles={getSelectStyles(fieldErrors.selectedItems)}
+                                colors={selectColors}
+                            />
                         </View>
+                        <View style={layout.field}>
+                            <Text style={layout.label}>{strings.StandardRequirementsL}</Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={strings.StandardRequirementsL}
+                                onPress={() => this.setState({ NCtxtFlag: false, isVisible: true })}
+                                style={layout.previewRow}>
+                                <Text numberOfLines={2} style={[layout.value, layout.previewValue]}>
+                                    {this.state.displayData || '-'}
+                                </Text>
+                                <Icon name="eye" size={20} color={COLORS.primaryDarkThemeColor} />
+                            </TouchableOpacity>
+                        </View>
+                        <DropdownComponent
+                            label={
+                                this.state.RouteParam === 'NC' ? 'NC' + ' ' + strings.CategoryL : 'OFI' + ' ' + strings.CategoryL
+                            }
+                            {...formDropdownProps}
+                            required
+                            data={categoryOptions}
+                            error={!!fieldErrors.NCcategoryt}
+                            value={this.state.NCcategoryt?.id || this.state.NCcategoryt?.value || null}
+                            onChange={value => {
+                                const selected = this.state.categoryArr?.find(item => item.id === value) || null;
+                                this.isCheckCategory = !!selected;
+                                this.setState({ NCcategoryt: selected });
+                            }}
+                        />
+                        <DropdownComponent
+                            label={strings.RequestedL}
+                            {...formDropdownProps}
+                            required
+                            error={!!fieldErrors.NCresponsible}
+                            data={requestByOptions}
+                            value={NCresponsible?.id ?? null}
+                            onChange={value => {
+                                const selected = requestByChoices.find(item => item.id === value);
+                                this.isCheckUser = !!selected;
+                                this.setState({ NCresponsible: selected });
+                            }}
+                        />
+                        <View>
+                            {this.state.NCFailure && (
+                                <TouchableOpacity
+                                    onPress={() => this.setState({ NCFailure: undefined })}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Clear ${strings.FailureCategory}`}
+                                    style={layout.clearFailure}>
+                                    <Icon name="delete" size={20} color="black" />
+                                </TouchableOpacity>
+                            )}
+                            <DropdownComponent
+                                label={strings.FailureCategory}
+                                {...formDropdownProps}
+                                labelStyle={[layout.label, this.state.NCFailure && layout.labelWithAction]}
+                                required
+                                data={FailureCategory}
+                                error={!!fieldErrors.NCFailure}
+                                value={this.state.NCFailure?.value ?? null}
+                                onChange={value => {
+                                    const selected = resolveFailureCategory(value, FailureCategory);
+                                    this.isCheckFailure = !!selected;
+                                    this.setState({ NCFailure: selected });
+                                }}
+                            />
+                        </View>
+                        <View style={layout.field}>
+                            <Text style={[layout.label, fieldErrors.selectedItemsResponse && layout.errorLabel]}>
+                                {strings.ResponsibilityL} <Text style={layout.errorLabel}>*</Text>
+                            </Text>
+                            <SectionedMultiSelect
+                                IconRenderer={this.icon}
+                                items={itemsResponse}
+                                uniqueKey="id"
+                                subKey="children"
+                                displayKey="value"
+                                selectText={`Select ${strings.ResponsibilityL}`}
+                                selectLabelNumberOfLines={3}
+                                showDropDowns={true}
+                                readOnlyHeadings={true}
+                                onSelectedItemsChange={selectedItems => {
+                                    const { UserArr } = this.state;
+                                    const updatedUserArr = UserArr.map(user => ({
+                                        ...user,
+                                        selection: selectedItems.includes(user.id) ? selectedItems.includes(user.id) : 'False',
+                                    }));
+
+                                    // Update the state when items are selected
+                                    this.setState({ selectedItemsResponse: selectedItems, UserArr: updatedUserArr }, () => {
+                                        //console.log('Updated selectedItemsResponse:', this.state.selectedItemsResponse);
+                                    });
+                                }}
+                                selectedItems={this.state.selectedItemsResponse}
+                                expandDropDowns={true}
+                                single={true}
+                                styles={getSelectStyles(fieldErrors.selectedItemsResponse)}
+                                colors={selectColors}
+                            />
+                        </View>
+
+                        <View style={layout.field}>
+                            <Text style={[layout.label, fieldErrors.selectedItemsProcess && layout.errorLabel]}>
+                                {strings.ProcessL} <Text style={layout.errorLabel}>*</Text>
+                            </Text>
+                            {this.state.selectedItemsProcess ? (
+                                <SectionedMultiSelect
+                                    IconRenderer={this.icon}
+                                    ref={processListField => (this.processListField = processListField)}
+                                    items={itemsProcess}
+                                    uniqueKey="id"
+                                    subKey="children"
+                                    selectText={this.state.processdata.length > 0 ? `Select ${strings.ProcessL}` : 'No process(s) found'}
+                                    showDropDowns={true}
+                                    readOnlyHeadings={true}
+                                    selectedIconComponent={
+                                        <Icon
+                                            name="check"
+                                            size={18}
+                                            style={{
+                                                color: '#4caf50',
+                                                paddingLeft: 10,
+                                            }}
+                                        />
+                                    }
+                                    onSelectedItemsChange={this.onSelectedItemsProcessChange}
+                                    selectedItems={this.state.selectedItemsProcess}
+                                    expandDropDowns={true}
+                                    placeholderTextColor="#A6A6A6"
+                                    itemNumberOfLines={3}
+                                    selectLabelNumberOfLines={3}
+                                    styles={getSelectStyles(fieldErrors.selectedItemsProcess)}
+                                    colors={selectColors}
+                                />
+                            ) : null}
+
+                            <View style={layout.processOptions}>
+                                <Text style={layout.label}>{strings.ProcessAll}</Text>
+                                <RadioForm
+                                    ref={processRadioField => (this.processRadioField = processRadioField)}
+                                    radio_props={radio_values}
+                                    initial={0}
+                                    onPress={(value, index) => {
+                                        //console.log(index, 'valueindex');
+                                        this.setState(
+                                            {
+                                                ProcessType: value,
+                                            },
+                                            () => {
+                                                this.setProcessList(1);
+                                            },
+                                        );
+                                    }}
+                                    formHorizontal={true}
+                                    style={layout.processRadio}
+                                    labelHorizontal={true}
+                                    buttonSize={15}
+                                    labelStyle={{ color: 'black', paddingRight: 12 }}
+                                />
+                            </View>
+                        </View>
+                        {this.state.RouteParam === 'NC' ? (
+                            <InputComponent
+                                {...formInputProps}
+                                name="documentRef"
+                                label={strings.Document_reference}
+                                placeholder={strings.Document_reference}
+                                defaultValue={radioValue === 15 ? 'N/A' : this.state.documentRef}
+                                multiline
+                                onChangeText={(name, text) => {
+                                    this.setState({ documentRef: text }, () => {
+                                        this.isCheck5 = true;
+                                    });
+                                }}
+                            />
+                        ) : (
+                            <InputComponent
+                                {...formInputProps}
+                                name="documentRef"
+                                label={strings.Document_reference}
+                                placeholder={strings.Document_reference}
+                                defaultValue={this.state.documentRef}
+                                multiline
+                                onChangeText={(name, text) => {
+                                    this.setState({ documentRef: text });
+                                }}
+                            />
+                        )}
+
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => this.setState({ AttachModal: true })}
+                            ref={evidenceField => (this.evidenceField = evidenceField)}
+                            style={layout.previewRow}>
+                            <Text style={[layout.label, layout.previewValue]}>{strings.Attach_EvidenceL}</Text>
+                            <ResponsiveImage initWidth="24" initHeight="22" source={Images.AttachIcon} />
+                        </TouchableOpacity>
+                        {this.state.fileArrayList != null && this.state.fileArrayList.length > 0 ? (
+                            <FlatList
+                                data={this.state.fileArrayList}
+                                renderItem={this.renderItem}
+                                keyExtractor={item => item.id}
+                                horizontal={true} // Display images horizontally
+                                style={{ marginTop: 10 }}
+                            />
+                        ) : null}
                     </KeyboardAwareScrollView>
                 ) : (
                     <View
@@ -3767,8 +3705,7 @@ class CreateNC extends Component {
                             flexDirection: 'column',
                             justifyContent: 'center',
                             alignItems: 'center',
-                            width: '100%',
-                            height: '100%',
+                            flex: 1,
                         }}>
                         <ResponsiveImage source={Images.ContentLoader} initHeight={100} initWidth={100} />
                         <Text
@@ -3780,60 +3717,41 @@ class CreateNC extends Component {
                         </Text>
                     </View>
                 )}
-                <View style={styles.footer}>
-                    {/* <ImageBackground
-            source={Images.Footer}
-            style={{
-              resizeMode: 'stretch',
-              width: '100%',
-              height: 65,
-            }}> */}
-                    {/* <Image source={Images.Footer}/> */}
+                <View style={layout.footer}>
                     {this.state.isSaving === false ? (
-                        <View style={styles.footerDiv}>
-                            <View style={styles.footerButtonsRow}>
-                                <View style={{ width: width(30) }}>
-                                    <TouchableOpacity
-                                        onPress={() => debounce(this.setState({ dialogVisible: true }), 700)}
-                                        style={styles.footerButton}>
-                                        <Icon name="refresh-ccw" size={22} color="#ffffff" />
-                                        <Text style={styles.footerActionText}>{strings.Reset}</Text>
-                                    </TouchableOpacity>
-                                </View>
-                                <View style={{ width: width(30) }}>
-                                    <TouchableOpacity
-                                        onPress={() => {
-                                            this.state.startVoice === false
-                                                ? debounce(this.StartVoicePress(), 800)
-                                                : debounce(this.StopVoicePress(), 800);
-                                        }}
-                                        style={[
-                                            styles.footerButton,
-                                            // styles.footerVoiceButton,
-                                            this.state.startVoice ? styles.footerVoiceButtonActive : null,
-                                        ]}>
-                                        <Icon
-                                            name={this.state.startVoice === true ? 'assistive-listening-systems' : 'mic'}
-                                            size={22}
-                                            color={this.state.startVoice ? 'white' : '#ffffff'}
-                                        />
-                                        <Text style={styles.footerActionText}>{'Voice'}</Text>
-                                    </TouchableOpacity>
-                                </View>
-                                <View style={{ width: width(30) }}>
-                                    <TouchableOpacity onPress={debounce(this.onSave.bind(this), 600)} style={styles.footerButton}>
-                                        <Icon name="save" size={22} color="white" />
-                                        <Text style={styles.footerActionText}>{strings.Save}</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
+                        <View style={layout.footerRow}>
+                            <TouchableOpacity
+                                onPress={() => debounce(this.setState({ dialogVisible: true }), 700)}
+                                style={[styles.footerButton, layout.footerButton]}>
+                                <Icon name="refresh-ccw" size={22} color="#ffffff" />
+                                <Text style={[styles.footerActionText, layout.footerText]}>{strings.Reset}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    this.state.startVoice === false
+                                        ? debounce(this.StartVoicePress(), 800)
+                                        : debounce(this.StopVoicePress(), 800);
+                                }}
+                                style={[
+                                    styles.footerButton,
+                                    layout.footerButton,
+                                    this.state.startVoice ? styles.footerVoiceButtonActive : null,
+                                ]}>
+                                <Icon
+                                    name={this.state.startVoice === true ? 'assistive-listening-systems' : 'mic'}
+                                    size={22}
+                                    color={this.state.startVoice ? 'white' : '#ffffff'}
+                                />
+                                <Text style={[styles.footerActionText, layout.footerText]}>{'Voice'}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={debounce(this.onSave.bind(this), 600)} style={[styles.footerButton, layout.footerButton]}>
+                                <Icon name="save" size={22} color="white" />
+                                <Text style={[styles.footerActionText, layout.footerText]}>{strings.Save}</Text>
+                            </TouchableOpacity>
                         </View>
                     ) : (
-                        <View style={{ right: 70, position: 'absolute' }}>
-                            <Pulse size={20} color="white" />
-                        </View>
+                        <Pulse size={20} color={COLORS.primaryDarkThemeColor} />
                     )}
-                    {/* </ImageBackground> */}
                 </View>
 
                 <Modal isVisible={this.state.isVisible} onBackdropPress={() => this.setState({ isVisible: false })} style={styles.modalOuterBox}>
@@ -4063,7 +3981,7 @@ class CreateNC extends Component {
                         </View>
                     </View>
                 </Modal>
-            </View>
+            </SafeAreaView>
         );
     }
 

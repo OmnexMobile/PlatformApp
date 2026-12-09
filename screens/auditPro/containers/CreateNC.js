@@ -55,7 +55,8 @@ import GlobalHeader from 'components/GlobalHeader';
 import NCFormInput from '../components/NCFormInput';
 import Icon from 'react-native-vector-icons/Feather';
 import DropdownComponent from 'components/dropdown';
-import { getCreateNcValidationErrors } from '../helpers/createNcFormSnapshot';
+import { getCreateNcValidationErrors, resolveFailureCategory } from '../helpers/createNcFormSnapshot';
+import { getRequestedByChoices, resolveRequestedBy } from '../helpers/createNcRequestedBy';
 import InputComponent from 'components/input-component';
 import AttachmentSelectionModal from 'components/attachment-selection-modal';
 import { showErrorMessage, successMessage } from 'helpers/utils';
@@ -2030,11 +2031,9 @@ class CreateNC extends Component {
                 NCcategoryt: this.state.ncData.categoryDrop,
                 NCrequestby: this.state.ncData.requestDrop,
                 NCdept: this.state.ncData.deptDrop,
-                NCFailure: this.state.ncData.failureDrop,
+                NCFailure: resolveFailureCategory(this.state.ncData.failureDrop, this.state.FailureCategory),
                 nonconfirmityText: this.state.ncData.NonConfirmity,
-                // NCresponsible: this.state.ncData.userDrop,
-                // NCresponsible: this.state.RequestArr[0],
-                NCresponsible: this.state.requestDropdown[0].id,
+                NCresponsible: resolveRequestedBy(this.state.ncData.requestDrop, this.state.RequestArr, this.state.UserArr),
                 ofitext: this.state.ncData.ofitext,
                 fileName: this.state.ncData.filename,
                 fileData: this.state.ncData.filedata,
@@ -2223,16 +2222,8 @@ class CreateNC extends Component {
             });
         }
 
-        const requestedBySource = this.state.NCresponsible ?? this.state.ncData?.requestDrop;
-        const requestedById = requestedBySource && typeof requestedBySource === 'object'
-            ? requestedBySource.id ?? requestedBySource.value
-            : requestedBySource;
-        const defaultUserId = this.state.requestDropdown?.[0]?.id ?? this.props.data.audits.userId;
-        const isAutoFilledRequestedBy = defaultUserId != null && String(requestedById) === String(defaultUserId);
-        const resolvedRequestedBy = isAutoFilledRequestedBy
-            ? undefined
-            : RequestArr.find(item => String(item.id) === String(requestedById)) ||
-              (requestedBySource && typeof requestedBySource === 'object' ? requestedBySource : undefined);
+        const requestedBy = resolveRequestedBy(this.state.NCresponsible ?? this.state.ncData?.requestDrop, RequestArr, UserArr);
+        const failureCategory = resolveFailureCategory(this.state.NCFailure, FailureCategory);
 
         this.setState(
             {
@@ -2241,7 +2232,8 @@ class CreateNC extends Component {
                 UserArr: UserArr,
                 RequestArr: RequestArr,
                 FailureCategory: FailureCategory,
-                NCresponsible: resolvedRequestedBy,
+                NCresponsible: requestedBy,
+                NCFailure: failureCategory,
                 // NCresponsible: (this.state.NCresponsible) ? this.state.NCresponsible : NCresponsible
                 // PageLoader: false
             },
@@ -3324,7 +3316,9 @@ class CreateNC extends Component {
         const category = this.state.categoryArr;
         const department = this.state.departArr;
         const request = this.state.UserArr;
-        const user = this.state.RequestArr;
+        const { NCresponsible, RequestArr } = this.state;
+        const requestByChoices = getRequestedByChoices(RequestArr, NCresponsible);
+        const requestByOptions = requestByChoices.map(item => ({ label: item.value, value: item.id }));
         const FailureCategory = this.state.FailureCategory;
         console.log('ncDATRA', this.state.ncData);
         console.log('ofidata', this.props.navigation);
@@ -3605,26 +3599,18 @@ class CreateNC extends Component {
                                     <View style={styles.div1}>
                                         <View style={styles.input04}>
                                             <DropdownComponent
-                                                data={user}
+                                                data={requestByOptions}
                                                 label={strings.RequestedL}
                                                 error={!!fieldErrors.NCresponsible}
-                                                value={this.state.NCresponsible ? this.state.NCresponsible.value : ''}
+                                                value={NCresponsible?.id ?? null}
                                                 required
                                                 editable={this.state.isContainValue3}
                                                 dropdownRef={ref => (this.requestTxtField = ref)}
                                                 {...formDropdownProps}
                                                 onChange={value => {
-                                                    let UserID =
-                                                        this.state.UserArr.find(item => item.value === value) ||
-                                                        this.state.RequestArr.find(item => item.value === value);
-
-                                                    if (UserID == null) {
-                                                        this.isCheckUser = false;
-                                                    } else {
-                                                        this.setState({ NCresponsible: UserID }, () => {
-                                                            this.isCheckUser = true;
-                                                        });
-                                                    }
+                                                    const selected = requestByChoices.find(item => item.id === value);
+                                                    this.isCheckUser = !!selected;
+                                                    this.setState({ NCresponsible: selected });
                                                 }}
                                             />
                                         </View>
@@ -3650,7 +3636,7 @@ class CreateNC extends Component {
                                                     <DropdownComponent
                                                         data={array}
                                                         label={strings.FailureCategory}
-                                                        value={this.state.NCFailure ? this.state.NCFailure.value : ''}
+                                                        value={this.state.NCFailure?.value ?? null}
                                                         required
                                                         error={!!fieldErrors.NCFailure}
                                                         editable={this.state.isContainValue4}
@@ -3672,7 +3658,7 @@ class CreateNC extends Component {
                                                     <DropdownComponent
                                                         data={FailureCategory}
                                                         label={strings.FailureCategory}
-                                                        value={this.state.NCFailure ? this.state.NCFailure.value : ''}
+                                                        value={this.state.NCFailure?.value ?? null}
                                                         required
                                                         editable={this.state.isContainValue4}
                                                         error={!!fieldErrors.NCFailure}

@@ -1970,6 +1970,7 @@ class CheckPointScreen extends Component {
           categoryDrop: categoryObj,
           userDrop: userObj,
           requestDrop: requestObj,
+          failureDrop: uploadedData.FailureCategoryId,
           deptDrop: departmentObj,
           filename: uploadedData.FileName,
           filedata: '',

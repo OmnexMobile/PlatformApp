@@ -1,3 +1,11 @@
+export const resolveFailureCategory = (saved, options) => {
+    const id = saved && typeof saved === 'object' ? saved.FailureCategoryId ?? saved.id ?? saved.value : saved;
+    if (id == null || id === '' || String(id) === '0') {
+        return undefined;
+    }
+    return options.find(option => String(option.value) === String(id));
+};
+
 const normalizeText = value => (value === undefined || value === null ? '' : String(value).trim());
 
 export const getCreateNcValidationErrors = (state, { isLpaForm = false, smdata } = {}) => {
