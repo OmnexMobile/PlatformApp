@@ -59,6 +59,11 @@ class PeriodicUpdateScreen extends Component {
   }
 
   componentDidMount() {
+    this.focusSubscription = this.props.navigation.addListener("focus", () => {
+      if (this.UserId && this.TaskId) {
+        this.getapqpPeriodicList("focus");
+      }
+    });
     console.log(this.props?.route?.params, "navigation params");
     if (this.props?.route?.params) {
       if (this.props?.route?.params?.RouteParam == "Action") {
@@ -86,7 +91,11 @@ class PeriodicUpdateScreen extends Component {
         //   : this.props.navigation.state.params.itemData?.ActionId
         //   ? this.props.navigation.state.params.itemData?.TaskId
         //   : this.props.navigation.state.params?.TaskID;
-        this.TaskId = this.props?.route?.params?.TaskID;
+        this.TaskId =
+            this.props?.route?.params?.TaskId ||
+            this.props?.route?.params?.TaskID ||
+            this.props?.route?.params?.apqpPeriodicList?.TaskId ||
+            this.props?.route?.params?.apqpPeriodicList?.TaskID;
 
         // this.DeliverableName = this.props.navigation.state.params.itemData
         //   .Description
@@ -115,11 +124,14 @@ class PeriodicUpdateScreen extends Component {
         console.log(this.ProjectId, "hellothisisoneof");
       } else {
         if (this.props?.route?.params.itemData) {
-          this.TaskId = this.TaskId
-            ? this.props?.route?.params?.TaskID
-            : this.props?.route?.params?.itemData?.ActionId
-              ? this.props?.route?.params?.itemData?.TaksId
-              : this.props?.route?.params?.itemData?.TaskID;
+          this.TaskId =
+            this.props?.route?.params?.TaskId ||
+            this.props?.route?.params?.TaskID ||
+            this.props?.route?.params?.apqpPeriodicList?.TaskId ||
+            this.props?.route?.params?.apqpPeriodicList?.TaskID ||
+            this.props?.route?.params?.itemData?.TaskId ||
+            this.props?.route?.params?.itemData?.TaskID ||
+            this.props?.route?.params?.itemData?.ActionId;
 
           // this.DeliverableName = this.DeliverableName
           //   ? this.DeliverableName
@@ -160,6 +172,10 @@ class PeriodicUpdateScreen extends Component {
       .catch((e) => {
         console.log("Async aerror", e);
       });
+  }
+
+  componentWillUnmount() {
+    this.focusSubscription?.();
   }
 
   componentWillReceiveProps() {
@@ -283,6 +299,9 @@ class PeriodicUpdateScreen extends Component {
       this.props.navigation.navigate(ROUTES.PERIODIC_EDIT_SCREEN, {
         RouteParam: "Edit",
         apqpPeriodicList: item,
+        TaskId: this.TaskId || item?.TaskId || item?.TaskID,
+        ProjectId: this.ProjectId,
+        ResourceId: this.ResourceId,
         itemData: this.props?.route?.params?.itemData,
         totalProgess: this.state.totalProgess,
         ProjectName: this.ProjectName,
@@ -467,17 +486,19 @@ class PeriodicUpdateScreen extends Component {
   }
 
   goBack() {
-    if (this.props?.route?.params) {
-      if (this.props?.route?.params?.RouteParam == "Action") {
-        this.props.navigation.navigate(ROUTES.ACTION_TAB_INTERFACE, {
-          activeTab: this.props?.route?.params?.activeTab,
-        });
-      } else {
-        this.props.navigation.navigate(ROUTES.APQP_PPAP_MANAGER_SCREEN, {
-          activeTab: this.props?.route?.params?.activeTab,
-        });
-      }
+    const params = this.props?.route?.params || {};
+    if (this.props.navigation.canGoBack()) {
+      this.props.navigation.goBack();
+      return;
     }
+
+    const destination = params.RouteParam === "Action"
+      ? ROUTES.ACTION_TAB_INTERFACE
+      : ROUTES.APQP_PPAP_MANAGER_SCREEN;
+
+    this.props.navigation.navigate(destination, {
+      activeTab: params.activeTab,
+    });
   }
 
   renderHeader() {
@@ -485,7 +506,7 @@ class PeriodicUpdateScreen extends Component {
       <>
         <GlobalHeader
           title={strings.Progress_Update}
-          onLeftPress={() => this.props.navigation.goBack()}
+          onLeftPress={() => this.goBack()}
           hideRight={true}
           extraRightIcon="upload"
           onExtraRightPress={() => this.openDeliveryInfo()}

@@ -131,7 +131,7 @@ class AttachAdditionalDocScreen extends Component {
       Token,
       (res, data) => {
         console.log("getDocProRequestDetails response", data);
-        console.log("getting responses data.Message", data.data.Message);
+        console.log("getDocProRequestDetails getting responses data.Message", data.data.Message);
         if (data.data.Message == "Success") {
           this.setState(
             {
@@ -210,12 +210,20 @@ class AttachAdditionalDocScreen extends Component {
   };
 
   onPressBack() {
+    // Return to the existing Deliverable Info route so its project/task IDs
+    // remain available for the refresh request.
+    if (this.props.navigation.canGoBack()) {
+      this.props.navigation.goBack();
+      return;
+    }
     this.props.navigation.navigate(ROUTES.DELIVERABLE_INFO_SCREEN, {
+      ProjectId: this.ProjectId,
+      TaskId: this.TaskId,
       callAPI: true,
     });
   }
   uploadattachments = async () => {
-    console.log('reach uploadattach-->')
+    console.log('reach uploadattach-->', 'this.state.docName-->',this.state.docName)
     this.setState({
       loader: true,
     });
@@ -337,7 +345,7 @@ class AttachAdditionalDocScreen extends Component {
             () => {
               // this.refs.toast.show("Attachment done.", DURATION.LENGTH_SHORT);
               // successMessage({message: "", description: "Attachment Done."})
-              this.props.navigation.navigate(ROUTES.DELIVERABLE_INFO_SCREEN);
+              this.onPressBack();
             }
           );
         } else {
@@ -365,7 +373,7 @@ class AttachAdditionalDocScreen extends Component {
     console.log(InputDocId, "att item");
   }
   saveAttachments() {
-    console.log("calling saveAttachments api");
+    console.log("calling saveAttachments api", 'this.state.docName-->1',this.state.docName);
 
     const Token = this.Token;
     const ProjectId = this.ProjectId.toString();
@@ -604,7 +612,7 @@ class AttachAdditionalDocScreen extends Component {
     return formRequestObj;
   };
   saveDocs() {
-    console.log("Save button pressed.");
+    console.log("Save button pressed.", 'this.state.docName-->',this.state.docName);
     // var dpRequest = formRequestObj;
     // Reactotron.log(dpRequest);
     if (
@@ -703,6 +711,7 @@ class AttachAdditionalDocScreen extends Component {
   }
 
   render() {
+    console.log('this.state.docName', this.state.docName);
     console.log( "this.state.attachedDoc,this.state.attachedDocName", this.state.attachedDoc,'--', this.state.attachedDocName);
     const regex = /(<([^>]+)>)/gi;
 
@@ -754,6 +763,7 @@ class AttachAdditionalDocScreen extends Component {
                     style={styles.textInputStyle}
                     value={this.state.docName}
                     onChangeText={(text) => {
+                      console.log("Doc Name:", text);
                       this.setState({ docName: text });
                     }}
                     autoCapitalize="words"
@@ -771,6 +781,7 @@ class AttachAdditionalDocScreen extends Component {
                     style={styles.textInputStyle}
                     value={this.state.comments.replace(regex, "")}
                     onChangeText={(text) => {
+                      console.log("Comments:", text);
                       this.setState({ comments: text });
                     }}
                   />

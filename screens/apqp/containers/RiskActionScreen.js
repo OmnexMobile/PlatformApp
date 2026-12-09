@@ -61,7 +61,8 @@ class RiskActionScreen extends Component {
   }
 
   onPressBack() {
-    this.props.navigation.navigate(ROUTES.RISK_SCREEN);
+    // this.props.navigation.navigate(ROUTES.RISK_SCREEN);
+    this.props.navigation.goBack();
   }
 
 //   getData = async (userdata) => {

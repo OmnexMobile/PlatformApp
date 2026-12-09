@@ -57,3 +57,15 @@ include(":react-native-image-marker")
 project(":react-native-image-marker").projectDir = file("../node_modules/react-native-image-marker/android")
 include(":react-native-pager-view")
 project(":react-native-pager-view").projectDir = file("../node_modules/react-native-pager-view/android")
+
+def nitroModulesDir = file("../node_modules/react-native-nitro-modules/android")
+if (nitroModulesDir.exists()) {
+    include(":react-native-nitro-modules")
+    project(":react-native-nitro-modules").projectDir = nitroModulesDir
+}
+
+def nitroImageDir = file("../node_modules/react-native-nitro-image/android")
+if (nitroImageDir.exists()) {
+    include(":react-native-nitro-image")
+    project(":react-native-nitro-image").projectDir = nitroImageDir
+}

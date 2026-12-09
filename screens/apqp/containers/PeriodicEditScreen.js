@@ -219,13 +219,23 @@ class PeriodicEditScreen extends Component {
     var msg = "";
     var mailID = "";
 
-    // msg= strSplit[0];
-    // mailID=strSplit[1];
-
     msg = "";
     mailID = "";
-    // this.props.navigation.navigate("PeriodicUpdateScreen");
+    // The updates screen is already in the stack; keep its task params and
+    // existing list state by returning to that screen instance.
+    if (this.props.navigation.canGoBack()) {
+      this.props.navigation.goBack();
+      return;
+    }
+
+    const params = this.props?.route?.params || {};
     this.props.navigation.navigate(ROUTES.PERIODIC_UPDATE_SCREEN, {
+      TaskId: params.TaskId || params.apqpPeriodicList?.TaskId,
+      TaskID: params.TaskId || params.apqpPeriodicList?.TaskId,
+      ProjectId: params.ProjectId,
+      RouteParam: params.itemData?.RouteParam || params.RouteParam,
+      itemData: params.itemData,
+      activeTab: params.activeTab,
       msgg: msg,
       mailIDD: mailID,
       saved: true,
@@ -428,7 +438,8 @@ class PeriodicEditScreen extends Component {
             //   data.data.Data == "" ? strings.Save_Message : data.data.Data,
             //   DURATION.LENGH_LONG
             // );
-            const strSplit = data.data.Data.split(/##/);
+            const responseData = data?.data?.Data;
+            const strSplit = (typeof responseData === "string" ? responseData : "").split(/##/);
             var splitArr = [];
             var msgg = "";
             var mailIDD = "";
@@ -436,11 +447,10 @@ class PeriodicEditScreen extends Component {
             msgg = strSplit[0];
             mailIDD = strSplit[1];
 
-            this.props.navigation.navigate(ROUTES.PERIODIC_UPDATE_SCREEN, {
-              msgg: msgg,
-              mailIDD: mailIDD,
-              saved: true,
-            });
+            // Return to the existing update screen. Its focus listener reloads
+            // the list; navigating to another instance leaves this edit screen
+            // underneath and breaks the expected back flow.
+            this.props.navigation.goBack();
 
             console.log(
               "------------>Update_Status-------PeriodicEdit--------->" +

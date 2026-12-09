@@ -38,6 +38,11 @@ export class DeliverableInfoScreen extends Component {
   }
 
   componentDidMount() {
+    this.focusSubscription = this.props.navigation.addListener("focus", () => {
+      if (this.UserId && this.ProjectId && this.TaskId) {
+        this.getapqpDeliverableInfoList();
+      }
+    });
     console.log("Params received..", this.props?.route?.params);
     console.log(
       "getting params",
@@ -58,6 +63,10 @@ export class DeliverableInfoScreen extends Component {
       .catch((e) => {
         console.log("Async error", e);
       });
+  }
+
+  componentWillUnmount() {
+    this.focusSubscription?.();
   }
 
   componentWillReceiveProps() {
@@ -143,7 +152,7 @@ export class DeliverableInfoScreen extends Component {
   };
 
   getapqpDeliverableInfoList() {
-    console.log("calling apqp2 api");
+    console.log("calling getapqpDeliverableInfoList api");
 
     const Token = this.Token;
     const ProjectId = this.ProjectId;
@@ -208,6 +217,20 @@ export class DeliverableInfoScreen extends Component {
     return styles.statusBadgeDefault;
   }
 
+  refreshData() {
+    console.log("RefreshData called. ");
+    this.getData()
+      .then((res) => {
+        console.log("async refreshData", res);
+        this.UserId = res.UserId;
+        this.Token = res.Token;
+        this.getapqpDeliverableInfoList();
+      })
+      .catch((e) => {
+        console.log("Async error", e);
+      });
+  }
+
   render() {
     const deliverables = this.state.apqpDeliverableInfoList || [];
     return (
@@ -221,6 +244,9 @@ export class DeliverableInfoScreen extends Component {
             onLeftPress={() => this.props.navigation.goBack()}
             hideRight={true}
             showBackButton={false}
+            // REFRESH ICON AND FUNCTIONALITY COMMENTED
+            // extraRightIcon="refresh-ccw"
+            // onExtraRightPress={() => this.refreshData()}
            />
         </View>
         <View style={styles.contentContainer}>
@@ -260,7 +286,7 @@ export class DeliverableInfoScreen extends Component {
               }
               contentContainerStyle={styles.deliverablesListContent}
               renderItem={({ item }) => {
-                console.log("=====>Doc_Fetch==========>" + item.toString);
+                console.log("=====>Doc_Fetch==========>" + item?.OPDocName?.toString(), item);
                 const comments = { html: item.OPComments || "" };
                 return (
                   <TouchableOpacity
@@ -315,8 +341,8 @@ export class DeliverableInfoScreen extends Component {
                             source={comments}
                             tagsStyles={{
                               b: { fontWeight: "normal",      
-                                   fontFamily: "OpenSans-Regular",
-                                   color: "#000",
+                                  fontFamily: "OpenSans-Regular",
+                                  color: "#000",
                                   fontSize: 16, },
                               strong: { fontWeight: "normal",
                                    fontFamily: "OpenSans-Regular",

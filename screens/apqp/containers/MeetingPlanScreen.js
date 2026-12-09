@@ -66,7 +66,8 @@ class MeetingPlanScreen extends Component {
   }
 
   onPressBack() {
-    this.props.navigation.navigate((ROUTES.MEETING_SCREEN));
+    // this.props.navigation.navigate((ROUTES.MEETING_SCREEN));
+    this.props.navigation.goBack();
   }
 
      
